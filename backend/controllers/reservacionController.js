@@ -1,7 +1,13 @@
 import Reservacion from '../models/Reservacion.js';
 import Viaje from '../models/Viaje.js';
+import Cliente from '../models/Cliente.js';
 import mongoose from 'mongoose';
-
+import { enviarPagoAlBanco, enviarReembolsoAlBanco } from '../services/bancoService.js';
+import { aplicarResultadoPago, interpretarEstado } from '../services/pagoService.js';
+import { obtenerCatalogo, validarEventoElegido } from '../services/eventosService.js';
+import { obtenerCatalogoTours, validarToursElegidos, importeTours } from '../services/toursService.js';
+import { obtenerCatalogoCabinas, validarCabinaElegida } from '../services/cabinasService.js';
+import { idsCabinasOcupadas } from './cabinaController.js';
 
 const populateOpts = [
   { path: 'cliente', select: 'nombreCompleto identificacion email telefono' },
@@ -10,6 +16,9 @@ const populateOpts = [
 
 export const crearReservacion = async (req, res) => {
   const { clienteId, viajeId, tipoCamarote, numeroPasajeros, pago } = req.body;
+
+  const cliente = await Cliente.findById(clienteId);
+  if (!cliente) return res.status(404).json({ msg: 'Cliente no encontrado' });
 
   const viaje = await Viaje.findById(viajeId);
   if (!viaje) return res.status(404).json({ msg: 'Viaje no encontrado' });
@@ -20,16 +29,72 @@ export const crearReservacion = async (req, res) => {
     return res.status(400).json({ msg: `Ese camarote admite máximo ${camarote.capacidadPersonas} pasajeros` });
   }
 
-  const importe = camarote.precioPorPersona * numeroPasajeros;
+  const importeViaje = camarote.precioPorPersona * numeroPasajeros;
 
-  // Pago SIMULADO: se rechaza si la tarjeta termina en 0000 (para probar el caso de error)
+  // Datos de la tarjeta: se usan solo para enviarlos al banco, nunca se guardan completos
   const numero = String(pago?.numeroTarjeta || '').replace(/\s/g, '');
-  if (numero.length < 4) return res.status(400).json({ msg: 'Tarjeta inválida' });
-  if (numero.endsWith('0000')) {
-    return res.status(402).json({ msg: 'Pago rechazado', pago: { estado: 'rechazado' }, importe });
+  const cvv = String(pago?.cvv || '').trim();
+  const vencimiento = String(pago?.vencimiento || '').trim();
+  const titular = String(pago?.nomCompleto || cliente.nombreCompleto).trim();
+  if (!/^\d{13,19}$/.test(numero)) return res.status(400).json({ msg: 'Número de tarjeta inválido' });
+  if (!/^\d{3,4}$/.test(cvv)) return res.status(400).json({ msg: 'CVV inválido' });
+  const mv = /^(0[1-9]|1[0-2])\/(\d{2})$/.exec(vencimiento);
+  if (!mv) return res.status(400).json({ msg: 'Fecha de vencimiento inválida (usa MM/AA)' });
+  if (new Date(2000 + Number(mv[2]), Number(mv[1]), 0, 23, 59, 59) < new Date()) {
+    return res.status(400).json({ msg: 'La tarjeta está vencida' });
+  }
+  if (!titular) return res.status(400).json({ msg: 'Falta el nombre del titular de la tarjeta' });
+
+  // Evento opcional: se valida contra el catálogo de Eventos (el precio sale del catálogo, no del navegador)
+  let eventoElegido = null;
+  if (req.body.evento?.idEvento) {
+    let catalogo;
+    try {
+      catalogo = await obtenerCatalogo();
+    } catch (err) {
+      return res.status(502).json({ msg: `No se pudo consultar el catálogo de Eventos: ${err.message}` });
+    }
+    const resultadoEvento = validarEventoElegido(catalogo, req.body.evento, numeroPasajeros);
+    if (resultadoEvento.error) return res.status(400).json({ msg: resultadoEvento.error });
+    eventoElegido = resultadoEvento.evento;
   }
 
-  // Reserva el camarote de forma atómica (evita sobreventa)
+  // Tours opcionales (uno o varios): se validan contra el catálogo de Tours
+  let toursElegidos = [];
+  if (Array.isArray(req.body.tours) && req.body.tours.length > 0) {
+    let catalogoTours;
+    try {
+      catalogoTours = await obtenerCatalogoTours();
+    } catch (err) {
+      return res.status(502).json({ msg: `No se pudo consultar el catálogo de Tours: ${err.message}` });
+    }
+    const resultadoTours = validarToursElegidos(catalogoTours, req.body.tours, numeroPasajeros);
+    if (resultadoTours.error) return res.status(400).json({ msg: resultadoTours.error });
+    toursElegidos = resultadoTours.tours;
+  }
+
+  // Cabina especifica (opcional): se valida contra el catálogo de Cabinas y que no esté ocupada en este viaje
+  let cabinaElegida = null;
+  if (req.body.idCabina) {
+    let catalogoCabinas;
+    try {
+      catalogoCabinas = await obtenerCatalogoCabinas();
+    } catch (err) {
+      return res.status(502).json({ msg: `No se pudo consultar el catálogo de Cabinas: ${err.message}` });
+    }
+    const resultadoCabina = validarCabinaElegida(catalogoCabinas, req.body.idCabina, numeroPasajeros);
+    if (resultadoCabina.error) return res.status(400).json({ msg: resultadoCabina.error });
+    if ((await idsCabinasOcupadas(viajeId)).includes(resultadoCabina.cabina.idCabina)) {
+      return res.status(409).json({ msg: 'Esa cabina ya está reservada para este viaje' });
+    }
+    cabinaElegida = resultadoCabina.cabina;
+  }
+
+  const importe = importeViaje
+    + (eventoElegido ? eventoElegido.precio * eventoElegido.numPersonas : 0)
+    + importeTours(toursElegidos);
+
+  // Reserva el camarote de forma atómica (evita sobreventa) mientras el banco responde
   const upd = await Viaje.updateOne(
     { _id: viajeId, camarotes: { $elemMatch: { tipo: tipoCamarote, disponibles: { $gte: 1 } } } },
     { $inc: { 'camarotes.$.disponibles': -1 } }
@@ -41,18 +106,62 @@ export const crearReservacion = async (req, res) => {
     cliente: clienteId,
     viaje: viajeId,
     tipoCamarote,
+    idCabina: cabinaElegida?.idCabina ?? null,
+    numeroCabina: cabinaElegida?.numeroCabina ?? null,
     numeroPasajeros,
     importe,
+    evento: eventoElegido ?? undefined,
+    tours: toursElegidos,
+    estado: 'pendiente_pago',
     pago: {
       metodo: pago.metodo || 'tarjeta',
       ultimos4: numero.slice(-4),     // nunca guardamos la tarjeta completa
-      estado: 'aprobado',
+      estado: 'pendiente',
       referencia: `PAY-${Date.now()}`,
     },
     creadaPor: req.usuario.id,
   });
 
-  res.status(201).json(await reservacion.populate(populateOpts));
+  // 1) Cobro con el banco
+  let respuesta;
+  try {
+    respuesta = await enviarPagoAlBanco({
+      numTarjeta: numero,
+      nomCompleto: titular,
+      vencimiento,
+      CVV: cvv,
+      Monto: importe,
+      referencia: reservacion.folio,
+    });
+  } catch (err) {
+    await aplicarResultadoPago(reservacion._id, 'rechazado', { motivo: err.message });
+    return res.status(502).json({ msg: `No se pudo completar el pago con el banco: ${err.message}` });
+  }
+
+  if (respuesta.noTr) {
+    await Reservacion.updateOne({ _id: reservacion._id }, { $set: { 'pago.noTr': String(respuesta.noTr) } });
+  }
+
+  // 2) Si el banco ya respondió en la misma llamada, se aplica de inmediato.
+  //    Si no, la reservación queda en 'pendiente_pago' hasta que el banco llame a
+  //    POST /api/reservaciones/estado-transaccion (API-5-2).
+  const resultado = interpretarEstado(respuesta.edoTr);
+
+  if (resultado === 'rechazado') {
+    await aplicarResultadoPago(reservacion._id, 'rechazado', respuesta);
+    const msg = respuesta.motivo ? `Pago rechazado por el banco: ${respuesta.motivo}` : 'Pago rechazado por el banco';
+    return res.status(402).json({ msg, pago: { estado: 'rechazado' }, importe });
+  }
+
+  if (resultado === 'confirmado') {
+    // Solo aquí se contacta a Check In (lo hace aplicarResultadoPago)
+    await aplicarResultadoPago(reservacion._id, 'confirmado', respuesta);
+    const final = await Reservacion.findById(reservacion._id).populate(populateOpts);
+    return res.status(201).json(final);
+  }
+
+  const pendiente = await Reservacion.findById(reservacion._id).populate(populateOpts);
+  res.status(202).json(pendiente);
 };
 
 export const listarReservaciones = async (req, res) => {
@@ -83,8 +192,19 @@ export const modificarReservacion = async (req, res) => {
     if (req.body.numeroPasajeros > cam.capacidadPersonas) {
       return res.status(400).json({ msg: `Máximo ${cam.capacidadPersonas} pasajeros en este camarote` });
     }
+    const evento = r.evento?.idEvento ? r.evento : null;
+    if (evento && req.body.numeroPasajeros < evento.numPersonas) {
+      return res.status(400).json({ msg: `Hay ${evento.numPersonas} personas asistiendo al evento; no puedes bajar de ese número` });
+    }
+    const mayorEnTours = Math.max(0, ...(r.tours || []).map((t) => t.numPersonas));
+    if (req.body.numeroPasajeros < mayorEnTours) {
+      return res.status(400).json({ msg: `Hay ${mayorEnTours} personas en un tour; no puedes bajar de ese número` });
+    }
     r.numeroPasajeros = req.body.numeroPasajeros;
-    r.importe = cam.precioPorPersona * r.numeroPasajeros;
+    // El importe incluye el evento y los tours, si la reservación los tiene
+    r.importe = cam.precioPorPersona * r.numeroPasajeros
+      + (evento ? evento.precio * evento.numPersonas : 0)
+      + importeTours(r.tours || []);
   }
 
   await r.save();
@@ -107,21 +227,59 @@ export const solicitarCancelacion = async (req, res) => {
 // Solo admin: aprueba o rechaza
 export const resolverSolicitud = async (req, res) => {
   const { decision } = req.body; // 'aprobada' | 'rechazada'
-  const r = await Reservacion.findById(req.params.id);
-  if (!r || r.solicitud?.estado !== 'pendiente') {
-    return res.status(400).json({ msg: 'No hay solicitud pendiente' });
+  if (!['aprobada', 'rechazada'].includes(decision)) {
+    return res.status(400).json({ msg: 'La decisión debe ser aprobada o rechazada' });
   }
 
-  r.solicitud.estado = decision;
-  if (decision === 'aprobada') {
-    r.estado = 'cancelada';
-    if (r.solicitud.tipo === 'reembolso') r.pago.estado = 'reembolsado';
-    // libera el camarote
-    await Viaje.updateOne(
-      { _id: r.viaje, 'camarotes.tipo': r.tipoCamarote },
-      { $inc: { 'camarotes.$.disponibles': 1 } }
-    );
+  // Toma la solicitud de forma atómica: si el administrador pulsa dos veces, la segunda llamada
+  // ya no la encuentra pendiente y no se manda un segundo reembolso al banco.
+  const r = await Reservacion.findOneAndUpdate(
+    { _id: req.params.id, 'solicitud.estado': 'pendiente' },
+    { $set: { 'solicitud.estado': decision } },
+    { returnDocument: 'after' }
+  );
+  if (!r) return res.status(400).json({ msg: 'No hay solicitud pendiente' });
+
+  if (decision === 'rechazada') return res.json(await r.populate(populateOpts));
+
+  // Un reembolso aprobado se devuelve por el banco ANTES de cancelar: si el banco no lo
+  // confirma, la solicitud vuelve a quedar pendiente y la reservación no cambia.
+  const devolverPorBanco = r.solicitud.tipo === 'reembolso' && r.pago.estado === 'aprobado';
+  let reembolso = null;
+  if (devolverPorBanco) {
+    const volverAPendiente = () =>
+      Reservacion.updateOne({ _id: r._id }, { $set: { 'solicitud.estado': 'pendiente' } });
+    try {
+      reembolso = await enviarReembolsoAlBanco({ Monto: r.importe });
+    } catch (err) {
+      await volverAPendiente();
+      return res.status(502).json({ msg: `No se pudo completar el reembolso con el banco: ${err.message}` });
+    }
+    if (interpretarEstado(reembolso.edoTr) !== 'confirmado') {
+      await volverAPendiente();
+      const motivo = reembolso.motivo ? `: ${reembolso.motivo}` : '';
+      return res.status(402).json({
+        msg: `El banco no confirmó el reembolso (estado: ${reembolso.edoTr ?? 'sin estado'})${motivo}`,
+      });
+    }
   }
+
+  r.estado = 'cancelada';
+  if (r.solicitud.tipo === 'reembolso') r.pago.estado = 'reembolsado';
+  if (reembolso) {
+    const f = reembolso.fecha ? new Date(reembolso.fecha) : new Date();
+    r.pago.reembolso = {
+      noTr: reembolso.noTr ? String(reembolso.noTr) : undefined,
+      folioComprobante: reembolso.folioComprobante ? String(reembolso.folioComprobante) : undefined,
+      fecha: Number.isNaN(f.getTime()) ? new Date() : f,
+      monto: reembolso.monto != null && !Number.isNaN(Number(reembolso.monto)) ? Number(reembolso.monto) : r.importe,
+    };
+  }
+  // libera el camarote
+  await Viaje.updateOne(
+    { _id: r.viaje, 'camarotes.tipo': r.tipoCamarote },
+    { $inc: { 'camarotes.$.disponibles': 1 } }
+  );
   await r.save();
   res.json(await r.populate(populateOpts));
 };
@@ -134,11 +292,11 @@ export const resumen = async (req, res) => {
 
   const [confirmadas, canceladas, solicitudesPendientes, ingresos, recientes, pendientes, proximosViajes] =
     await Promise.all([
-      Reservacion.countDocuments({ ...base, estado: 'confirmada' }),
+      Reservacion.countDocuments({ ...base, estado: { $in: ['confirmada', 'check_in'] } }),
       Reservacion.countDocuments({ ...base, estado: 'cancelada' }),
       Reservacion.countDocuments({ ...base, 'solicitud.estado': 'pendiente' }),
       Reservacion.aggregate([
-        { $match: { ...base, estado: 'confirmada' } },
+        { $match: { ...base, estado: { $in: ['confirmada', 'check_in'] } } },
         { $group: { _id: null, total: { $sum: '$importe' } } },
       ]),
       Reservacion.find(base).populate(populateOpts).sort({ createdAt: -1 }).limit(6),

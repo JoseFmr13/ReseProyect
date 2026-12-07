@@ -1,0 +1,53 @@
+import Reservacion from '../models/Reservacion.js';
+import Viaje from '../models/Viaje.js';
+import { enviarReservacionACheckin } from './checkinService.js';
+
+// Traduce el estado que manda el banco a 'confirmado' | 'rechazado' | 'desconocido'.
+// Primero se revisan los negativos, para que "NO CONFIRMADO" no se tome como confirmado.
+export const interpretarEstado = (valor) => {
+  const t = String(valor ?? '').toLowerCase();
+  if (/(no[\s_-]*confirm|no[\s_-]*aprob|no[\s_-]*acept|unconfirm|rechaz|deneg|denied|declin|fall|error|cancel|reject|insuf|fondos)/.test(t)) return 'rechazado';
+  if (/(confirm|acept|aprob|exito|success|complet)/.test(t)) return 'confirmado';
+  return 'desconocido';
+};
+
+// Aplica la respuesta del banco a una reservacion que esta en 'pendiente_pago'.
+// Solo actua una vez: si la reservacion ya no esta pendiente (por ejemplo, llega dos veces
+// la misma respuesta) no hace nada.
+// datos: { noTr, fecha, folioComprobante, monto, motivo } tal como los manda el banco.
+export const aplicarResultadoPago = async (reservacionId, resultado, datos = {}) => {
+  const extra = {};
+  if (datos.noTr) extra['pago.noTr'] = String(datos.noTr);
+  if (datos.folioComprobante) extra['pago.folioComprobante'] = String(datos.folioComprobante);
+  if (datos.monto !== undefined && datos.monto !== null && !Number.isNaN(Number(datos.monto))) {
+    extra['pago.montoCobrado'] = Number(datos.monto);
+  }
+  const f = datos.fecha ? new Date(datos.fecha) : null;
+  extra['pago.fechaPago'] = f && !Number.isNaN(f.getTime()) ? f : new Date();
+  if (resultado !== 'confirmado' && datos.motivo) extra['pago.motivoRechazo'] = String(datos.motivo);
+
+  if (resultado === 'confirmado') {
+    const r = await Reservacion.findOneAndUpdate(
+      { _id: reservacionId, estado: 'pendiente_pago' },
+      { $set: { estado: 'confirmada', 'pago.estado': 'aprobado', ...extra } },
+      { returnDocument: 'after' }
+    );
+    // Solo con el pago confirmado se contacta a Check In (sin esperar su respuesta)
+    if (r) enviarReservacionACheckin(r._id).catch((e) => console.warn('Check In:', e.message));
+    return r;
+  }
+
+  const r = await Reservacion.findOneAndUpdate(
+    { _id: reservacionId, estado: 'pendiente_pago' },
+    { $set: { estado: 'pago_rechazado', 'pago.estado': 'rechazado', ...extra } },
+    { returnDocument: 'after' }
+  );
+  // Pago rechazado: se libera el camarote y NO se contacta a Check In
+  if (r) {
+    await Viaje.updateOne(
+      { _id: r.viaje, 'camarotes.tipo': r.tipoCamarote },
+      { $inc: { 'camarotes.$.disponibles': 1 } }
+    );
+  }
+  return r;
+};

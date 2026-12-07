@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { fecha, moneda, errorMsg } from '../utils/format';
+import TicketsQuejas from './TicketsQuejas';
 
 export default function Administracion() {
   const { usuario } = useAuth();
@@ -16,6 +17,10 @@ export default function Administracion() {
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState({ notas: '', numeroPasajeros: 1 });
   const [msg, setMsg] = useState('');
+  const [eventos, setEventos] = useState([]);
+  const [eventoEnvio, setEventoEnvio] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const [avisoEnvio, setAvisoEnvio] = useState(null); // { ok, texto }
 
   const cargar = async () => {
     const p = {};
@@ -27,6 +32,29 @@ export default function Administracion() {
   };
 
   useEffect(() => { cargar(); }, [estado, soloPend]);
+
+  // Solo el administrador envia listas de pasajeros: se carga el catalogo de Eventos
+  useEffect(() => {
+    if (!esAdmin) return;
+    api.get('/eventos/catalogo')
+      .then(({ data }) => setEventos(data))
+      .catch((err) => setAvisoEnvio({ ok: false, texto: errorMsg(err) }));
+  }, [esAdmin]);
+
+  const enviarLista = async () => {
+    setEnviando(true);
+    setAvisoEnvio(null);
+    try {
+      const { data } = await api.post(`/eventos/${eventoEnvio}/pasajeros`);
+      setAvisoEnvio({
+        ok: true,
+        texto: `Lista enviada a Eventos: ${data.reservaciones} reservaciones, ${data.asistentes_esperados} asistentes esperados.`,
+      });
+    } catch (err) {
+      setAvisoEnvio({ ok: false, texto: errorMsg(err) });
+    }
+    setEnviando(false);
+  };
 
   const ejecutar = async (accion) => {
     try {
@@ -81,6 +109,27 @@ export default function Administracion() {
 
       {msg && <p className="error">{msg}</p>}
 
+      {esAdmin && (
+        <div className="tarjeta">
+          <h3>Lista de pasajeros de un evento</h3>
+          <small>Envía a Eventos las reservaciones confirmadas que incluyen el evento elegido. Cada envío reemplaza la lista anterior.</small>
+          <div className="fila">
+            <select value={eventoEnvio} onChange={(e) => setEventoEnvio(e.target.value)}>
+              <option value="">-- Selecciona un evento --</option>
+              {eventos.map((ev) => (
+                <option key={ev.idEvento} value={ev.idEvento}>{ev.idEvento} · {ev.nombre}</option>
+              ))}
+            </select>
+            <button disabled={!eventoEnvio || enviando} onClick={enviarLista}>
+              {enviando ? 'Enviando...' : 'Enviar lista de pasajeros'}
+            </button>
+          </div>
+          {avisoEnvio && <p className={avisoEnvio.ok ? 'exito' : 'error'}>{avisoEnvio.texto}</p>}
+        </div>
+      )}
+
+      <TicketsQuejas />
+
       <table>
         <thead>
           <tr><th>Folio</th><th>Cliente</th><th>Viaje</th><th>Pasajeros</th><th>Importe</th><th>Estado</th><th>Solicitud</th><th>Acciones</th></tr>
@@ -90,13 +139,18 @@ export default function Administracion() {
             <tr key={r._id}>
               <td>{r.folio}</td>
               <td>{r.cliente?.nombreCompleto}</td>
-              <td>{r.viaje?.destino}<br /><small>{r.viaje && fecha(r.viaje.fechaSalida)} · {r.tipoCamarote}</small></td>
+              <td>{r.viaje?.destino}<br /><small>{r.viaje && fecha(r.viaje.fechaSalida)} · {r.tipoCamarote}</small>
+                {r.evento?.idEvento && <><br /><small>Evento: {r.evento.nombre} ({r.evento.numPersonas} pers.)</small></>}
+                {r.tours?.length > 0 && <><br /><small>Tours: {r.tours.map((t) => t.nombre).join(', ')}</small></>}
+              </td>
               <td>
                 {editando === r._id
                   ? <input type="number" min="1" value={form.numeroPasajeros} onChange={(e) => setForm({ ...form, numeroPasajeros: e.target.value })} />
                   : r.numeroPasajeros}
               </td>
-              <td>{moneda(r.importe)}<br /><small>pago: {r.pago.estado}</small></td>
+              <td>{moneda(r.importe)}<br /><small>pago: {r.pago.estado}</small>
+                {r.pago.reembolso?.noTr && <><br /><small>reembolso: {r.pago.reembolso.noTr}</small></>}
+              </td>
               <td><span className="etiqueta">{r.estado}</span></td>
               <td>
                 {r.solicitud?.estado

@@ -8,12 +8,58 @@ const reservacionSchema = new mongoose.Schema({
   numeroPasajeros: { type: Number, required: true, min: 1 },
   importe: { type: Number, required: true },
   notas: { type: String, default: '' },
-  estado: { type: String, enum: ['confirmada', 'cancelada'], default: 'confirmada' },
+  // pendiente_pago: esperando al banco | pago_rechazado: el banco rechazó el cobro
+  estado: {
+    type: String,
+    enum: ['pendiente_pago', 'confirmada', 'check_in', 'cancelada', 'pago_rechazado'],
+    default: 'pendiente_pago',
+  },
+  idCabina: { type: String, default: null },
+  numeroCabina: { type: String, default: null }, // numero visible de la cabina elegida (catalogo de Cabinas)
+  // Evento que el cliente agrego a la reservacion (opcional); el catalogo lo publica Eventos
+  evento: {
+    idEvento: String,
+    nombre: String,
+    fecha: String,
+    precio: Number, // precio por persona al momento de reservar
+    numPersonas: Number, // personas de la reservacion que asisten al evento
+    requerimientosEspeciales: String,
+  },
+  // Tours que el cliente agrego (puede ser mas de uno); el catalogo lo publica Tours
+  tours: [{
+    _id: false,
+    idTour: String,
+    nombre: String,
+    fecha: String,
+    precio: Number, // precio por persona al momento de reservar
+    numPersonas: Number, // personas de la reservacion que van al tour
+  }],
+  checkIn: {
+    fecha: Date,
+  },
   pago: {
     metodo: String,
     ultimos4: String,
-    estado: { type: String, enum: ['aprobado', 'reembolsado'], default: 'aprobado' },
+    estado: { type: String, enum: ['pendiente', 'aprobado', 'rechazado', 'reembolsado'], default: 'pendiente' },
     referencia: String,
+    noTr: String, // numero de transaccion que asigna el banco (es el folio de pago)
+    folioComprobante: String, // folio del comprobante que emite el banco
+    fechaPago: Date, // fecha y hora del cobro
+    montoCobrado: Number, // monto que confirmo el banco
+    motivoRechazo: String, // descripcion del rechazo, si el banco rechazo
+    // Reembolso hecho por el banco cuando se aprueba una solicitud de reembolso
+    reembolso: {
+      noTr: String,
+      folioComprobante: String,
+      fecha: Date,
+      monto: Number,
+    },
+  },
+  // Resultado del envio de la reservacion al servicio de Check In
+  sincronizacionCheckin: {
+    enviado: { type: Boolean, default: false },
+    fecha: Date,
+    error: String,
   },
   solicitud: {
     tipo: { type: String, enum: ['cancelacion', 'reembolso'] },
