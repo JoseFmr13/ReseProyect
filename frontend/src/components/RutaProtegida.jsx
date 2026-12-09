@@ -7,12 +7,22 @@ import './Layout.css';
 
 const items = [
   { to: '/', icono: 'inicio', texto: 'Inicio', activo: (p) => p === '/' },
-  { to: '/reservacion/cliente', icono: 'plus', texto: 'Nueva reservación', nueva: true,
-    activo: (p) => p.startsWith('/reservacion') },
-  { to: '/administracion', icono: 'lista', texto: 'Reservaciones',
-    activo: (p, s) => p === '/administracion' && !s.includes('pendientes') },
-  { to: '/administracion?pendientes=1', icono: 'reembolso', texto: 'Cancelaciones y reembolsos',
-    activo: (p, s) => p === '/administracion' && s.includes('pendientes') },
+  {
+    to: '/reservaciones',
+    icono: 'lista',
+    texto: 'Reservaciones',
+    nueva: true,
+    activo: (p, s) =>
+      p.startsWith('/reservaciones') ||
+      p.startsWith('/reservacion') ||
+      (p === '/administracion' && !s.includes('pendientes')),
+  },
+  {
+    to: '/administracion?pendientes=1',
+    icono: 'reembolso',
+    texto: 'Cancelaciones y reembolsos',
+    activo: (p, s) => p === '/administracion' && s.includes('pendientes'),
+  },
   { to: '/disponibilidad', icono: 'cama', texto: 'Disponibilidad', activo: (p) => p === '/disponibilidad' },
   { to: '/clientes', icono: 'usuarios', texto: 'Clientes', activo: (p) => p === '/clientes' },
 ];
@@ -72,7 +82,6 @@ export default function RutaProtegida() {
           </button>
           <strong>Crucero · Reservaciones</strong>
         </div>
-        {/* El key vuelve a montar la página al cambiar de filtro (reservaciones vs. solicitudes) */}
         <main className="app-main">
           <Outlet key={pathname + search} />
         </main>

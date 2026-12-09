@@ -1,0 +1,512 @@
+.ru-page {
+  background: #dce6f7;
+  border-radius: 22px;
+  padding: 22px;
+  color: #0f2544;
+  box-shadow: 0 10px 30px rgba(13, 43, 82, 0.08);
+}
+
+/* Barra superior: título + selector de pestaña unificada */
+.ru-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.ru-titulo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  color: #0d2b52;
+}
+
+.ru-titulo-icono {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #0d2b52;
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+
+.ru-tabs {
+  display: inline-flex;
+  background: rgba(255, 255, 255, 0.75);
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid #c3d4ee;
+  gap: 4px;
+}
+
+.ru-tab {
+  border: none;
+  background: transparent;
+  color: #27446e;
+  font-weight: 600;
+  font-size: 13.5px;
+  padding: 8px 16px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ru-tab:hover {
+  background: rgba(13, 43, 82, 0.08);
+}
+
+.ru-tab.activa {
+  background: #0d2b52;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(13, 43, 82, 0.22);
+}
+
+/* Contenedor principal de 2 columnas */
+.ru-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 18px;
+  align-items: start;
+}
+
+.ru-form-panel {
+  background: #f8faff;
+  border-radius: 18px;
+  padding: 18px;
+  border: 1px solid #d5e2f5;
+  display: grid;
+  gap: 16px;
+}
+
+/* Bloques de sección con barra azul marino */
+.ru-bloque {
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1px solid #d9e4f5;
+  overflow: hidden;
+}
+
+.ru-bloque-header {
+  background: linear-gradient(90deg, #0d2b52 0%, #153e73 100%);
+  color: #ffffff;
+  padding: 9px 16px;
+  font-weight: 700;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ru-bloque-body {
+  padding: 14px 16px;
+  display: grid;
+  gap: 12px;
+}
+
+/* Rejillas internas de campos */
+.ru-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ru-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ru-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ru-field label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #163258;
+  margin: 0;
+}
+
+.ru-field label span {
+  color: #d93025;
+}
+
+.ru-field input,
+.ru-field select {
+  width: 100%;
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd7ea;
+  background: #f4f7fc;
+  color: #0f2544;
+  font-size: 13.5px;
+  margin: 0;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.ru-field input:focus,
+.ru-field select:focus {
+  outline: none;
+  border-color: #153e73;
+  background: #ffffff;
+}
+
+/* Tarjetas de selección de viaje */
+.ru-viajes-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ru-viaje-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1.5px solid #d4e0f2;
+  background: #ffffff;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ru-viaje-card:hover {
+  border-color: #2b5b9e;
+  background: #f5f9ff;
+}
+
+.ru-viaje-card.seleccionado {
+  border-color: #0d2b52;
+  background: #eef4fd;
+  box-shadow: 0 3px 10px rgba(13, 43, 82, 0.12);
+}
+
+.ru-radio-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #9cb1d1;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ru-viaje-card.seleccionado .ru-radio-dot,
+.ru-metodo-opcion.activo .ru-radio-dot {
+  border-color: #0d2b52;
+}
+
+.ru-viaje-card.seleccionado .ru-radio-dot::after,
+.ru-metodo-opcion.activo .ru-radio-dot::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #0d2b52;
+}
+
+.ru-viaje-thumb {
+  width: 58px;
+  height: 46px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #1b6ca8, #38a3a5);
+}
+
+.ru-viaje-info {
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: #365075;
+}
+
+.ru-viaje-info strong {
+  display: block;
+  font-size: 13.5px;
+  color: #0d2b52;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Chips de tours agregados y extras */
+.ru-tours-lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ru-tour-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #eef4fd;
+  border: 1px solid #bfd3f2;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  color: #0d2b52;
+}
+
+.ru-tour-chip input {
+  width: 52px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid #b5c9e8;
+  background: #fff;
+  font-size: 12px;
+}
+
+.ru-tour-chip button {
+  background: #d93025;
+  color: #fff;
+  border: none;
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+/* Métodos de pago */
+.ru-metodos-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: center;
+}
+
+.ru-metodo-opcion {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #163258;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+
+.ru-metodo-opcion.activo {
+  background: #eef4fd;
+  border-color: #c2d5f2;
+}
+
+/* Pie del formulario */
+.ru-footer-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 4px;
+}
+
+.ru-terminos {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #163258;
+  cursor: pointer;
+}
+
+.ru-terminos input {
+  width: 17px;
+  height: 17px;
+  accent-color: #0d2b52;
+  cursor: pointer;
+}
+
+.ru-btn-confirmar {
+  background: linear-gradient(90deg, #0d2b52 0%, #153e73 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: 999px;
+  padding: 13px 32px;
+  font-size: 15px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(13, 43, 82, 0.25);
+  transition: transform 0.15s, opacity 0.15s;
+}
+
+.ru-btn-confirmar:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.ru-btn-confirmar:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Panel derecho: Resumen de tu reservación */
+.ru-resumen-card {
+  background: #ffffff;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid #d5e2f5;
+  box-shadow: 0 6px 20px rgba(13, 43, 82, 0.07);
+  position: sticky;
+  top: 20px;
+}
+
+.ru-resumen-hero {
+  width: 100%;
+  height: 145px;
+  object-fit: cover;
+  display: block;
+  background: linear-gradient(135deg, #0d2b52, #2b7bba);
+}
+
+.ru-resumen-header {
+  background: #0d2b52;
+  color: #ffffff;
+  padding: 10px 16px;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.ru-resumen-body {
+  padding: 16px;
+  display: grid;
+  gap: 13px;
+}
+
+.ru-resumen-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #29466e;
+}
+
+.ru-resumen-ico {
+  width: 22px;
+  color: #0d2b52;
+  display: grid;
+  place-items: center;
+  padding-top: 2px;
+  flex-shrink: 0;
+}
+
+.ru-resumen-item strong {
+  display: block;
+  color: #0d2b52;
+  font-size: 13px;
+}
+
+.ru-resumen-total {
+  border-top: 1px solid #e1eaf7;
+  padding-top: 14px;
+  text-align: center;
+}
+
+.ru-resumen-total span {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: #365075;
+}
+
+.ru-resumen-total strong {
+  display: block;
+  font-size: 26px;
+  font-weight: 800;
+  color: #0d2b52;
+  margin-top: 2px;
+}
+
+/* Avisos y estados */
+.ru-alerta {
+  padding: 12px 15px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.ru-alerta.error {
+  background: #fdecea;
+  color: #a51d24;
+  border: 1px solid #f5c2c7;
+}
+
+.ru-alerta.info {
+  background: #e8f1fd;
+  color: #0d2b52;
+  border: 1px solid #bdd6f7;
+}
+
+.ru-alerta.exito {
+  background: #e6f4ea;
+  color: #137333;
+  border: 1px solid #b7dfc2;
+}
+
+.ru-hint {
+  font-size: 11.5px;
+  color: #536e94;
+}
+
+/* Vista de lista unificada */
+.ru-lista-panel {
+  background: #ffffff;
+  border-radius: 18px;
+  padding: 18px;
+  border: 1px solid #d5e2f5;
+}
+
+@media (max-width: 1050px) {
+  .ru-grid {
+    grid-template-columns: 1fr;
+  }
+  .ru-resumen-card {
+    position: static;
+  }
+}
+
+@media (max-width: 720px) {
+  .ru-row-3,
+  .ru-row-2,
+  .ru-viajes-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Rejilla de 4 columnas para Eventos y Tours */
+.ru-row-4 {
+  display: grid;
+  grid-template-columns: 1.5fr 0.75fr 1.5fr 0.75fr;
+  gap: 12px;
+  align-items: end;
+}
+
+@media (max-width: 900px) {
+  .ru-row-4 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .ru-row-4 {
+    grid-template-columns: 1fr;
+  }
+}
