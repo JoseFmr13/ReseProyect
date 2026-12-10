@@ -16,6 +16,13 @@ const reservacionSchema = new mongoose.Schema({
   },
   idCabina: { type: String, default: null },
   numeroCabina: { type: String, default: null }, // numero visible de la cabina elegida (catalogo de Cabinas)
+  // Todas las cabinas de la reservacion (puede ser mas de una); idCabina/numeroCabina guardan la primera
+  cabinas: [{
+    _id: false,
+    idCabina: String,
+    numeroCabina: String,
+    capacidad: Number,
+  }],
   // Evento que el cliente agrego a la reservacion (opcional); el catalogo lo publica Eventos
   evento: {
     idEvento: String,

@@ -22,7 +22,7 @@ export const registrarCheckin = async (req, res) => {
   const cabina = String(id_cabina);
   const candidatas = await Reservacion.find({
     cliente: cliente._id,
-    idCabina: { $in: [cabina, null] },
+    $or: [{ idCabina: { $in: [cabina, null] } }, { 'cabinas.idCabina': cabina }],
   }).sort({ createdAt: -1 });
 
   const activa = candidatas.find((r) => r.estado === ESTADO_CONFIRMADA);
@@ -37,7 +37,7 @@ export const registrarCheckin = async (req, res) => {
   // Actualización atómica: evita registrar dos veces si llegan dos llamadas juntas
   const actualizada = await Reservacion.findOneAndUpdate(
     { _id: activa._id, estado: ESTADO_CONFIRMADA },
-    { $set: { estado: ESTADO_CHECKIN, idCabina: cabina, 'checkIn.fecha': new Date() } },
+    { $set: { estado: ESTADO_CHECKIN, idCabina: activa.idCabina || cabina, 'checkIn.fecha': new Date() } },
     { returnDocument: 'after' }
   );
   if (!actualizada) {

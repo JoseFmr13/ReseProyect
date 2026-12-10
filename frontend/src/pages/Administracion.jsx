@@ -4,6 +4,65 @@ import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { fecha, moneda, errorMsg } from '../utils/format';
 import TicketsQuejas from './TicketsQuejas';
+import './Administracion.css';
+
+// Iconos de linea (SVG) para los botones
+const ICONOS = {
+  editar: (
+    <>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </>
+  ),
+  cancelar: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="m15 9-6 6" />
+      <path d="m9 9 6 6" />
+    </>
+  ),
+  reembolso: (
+    <>
+      <path d="M3 12a9 9 0 1 0 3-6.7" />
+      <path d="M3 4v5h5" />
+    </>
+  ),
+  aprobar: <path d="M20 6 9 17l-5-5" />,
+  rechazar: (
+    <>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </>
+  ),
+  guardar: (
+    <>
+      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" />
+      <path d="M17 21v-8H7v8" />
+      <path d="M7 3v5h8" />
+    </>
+  ),
+  buscar: (
+    <>
+      <circle cx="11" cy="11" r="8" />
+      <path d="m21 21-4.3-4.3" />
+    </>
+  ),
+  enviar: (
+    <>
+      <path d="m22 2-7 20-4-9-9-4Z" />
+      <path d="M22 2 11 13" />
+    </>
+  ),
+};
+
+function Boton({ tipo, icono, children, ...props }) {
+  return (
+    <button type="button" className={`adm-btn adm-${tipo}`} {...props}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">{ICONOS[icono]}</svg>
+      {children}
+    </button>
+  );
+}
 
 export default function Administracion() {
   const { usuario } = useAuth();
@@ -27,8 +86,13 @@ export default function Administracion() {
     if (q) p.q = q;
     if (estado) p.estado = estado;
     if (soloPend) p.solicitud = 'pendiente';
-    const { data } = await api.get('/reservaciones', { params: p });
-    setLista(data);
+    try {
+      const { data } = await api.get('/reservaciones', { params: p });
+      setLista(data);
+      setMsg('');
+    } catch (err) {
+      setMsg(`No se pudieron cargar las reservaciones: ${errorMsg(err)}`);
+    }
   };
 
   useEffect(() => { cargar(); }, [estado, soloPend]);
@@ -104,7 +168,7 @@ export default function Administracion() {
           <input type="checkbox" style={{ width: 'auto' }} checked={soloPend} onChange={(e) => setSoloPend(e.target.checked)} />
           Solo solicitudes pendientes
         </label>
-        <button onClick={cargar}>Buscar</button>
+        <Boton tipo="primario" icono="buscar" onClick={cargar}>Buscar</Boton>
       </div>
 
       {msg && <p className="error">{msg}</p>}
@@ -120,9 +184,9 @@ export default function Administracion() {
                 <option key={ev.idEvento} value={ev.idEvento}>{ev.idEvento} · {ev.nombre}</option>
               ))}
             </select>
-            <button disabled={!eventoEnvio || enviando} onClick={enviarLista}>
+            <Boton tipo="primario" icono="enviar" disabled={!eventoEnvio || enviando} onClick={enviarLista}>
               {enviando ? 'Enviando...' : 'Enviar lista de pasajeros'}
-            </button>
+            </Boton>
           </div>
           {avisoEnvio && <p className={avisoEnvio.ok ? 'exito' : 'error'}>{avisoEnvio.texto}</p>}
         </div>
@@ -140,6 +204,7 @@ export default function Administracion() {
               <td>{r.folio}</td>
               <td>{r.cliente?.nombreCompleto}</td>
               <td>{r.viaje?.destino}<br /><small>{r.viaje && fecha(r.viaje.fechaSalida)} · {r.tipoCamarote}</small>
+                {r.cabinas?.length > 0 && <><br /><small>Cabinas: {r.cabinas.map((c) => c.numeroCabina).join(', ')}</small></>}
                 {r.evento?.idEvento && <><br /><small>Evento: {r.evento.nombre} ({r.evento.numPersonas} pers.)</small></>}
                 {r.tours?.length > 0 && <><br /><small>Tours: {r.tours.map((t) => t.nombre).join(', ')}</small></>}
               </td>
@@ -148,8 +213,8 @@ export default function Administracion() {
                   ? <input type="number" min="1" value={form.numeroPasajeros} onChange={(e) => setForm({ ...form, numeroPasajeros: e.target.value })} />
                   : r.numeroPasajeros}
               </td>
-              <td>{moneda(r.importe)}<br /><small>pago: {r.pago.estado}</small>
-                {r.pago.reembolso?.noTr && <><br /><small>reembolso: {r.pago.reembolso.noTr}</small></>}
+              <td>{moneda(r.importe)}<br /><small>pago: {r.pago?.estado}</small>
+                {r.pago?.reembolso?.noTr && <><br /><small>reembolso: {r.pago.reembolso.noTr}</small></>}
               </td>
               <td><span className="etiqueta">{r.estado}</span></td>
               <td>
@@ -159,29 +224,31 @@ export default function Administracion() {
               </td>
               <td>
                 {editando === r._id ? (
-                  <>
+                  <div className="adm-acciones-edicion">
                     <textarea rows="2" placeholder="Notas" value={form.notas} onChange={(e) => setForm({ ...form, notas: e.target.value })} />
-                    <button onClick={() => guardar(r._id)}>Guardar</button>{' '}
-                    <button className="btn-sec" onClick={() => setEditando(null)}>Cancelar</button>
-                  </>
+                    <div className="adm-acciones">
+                      <Boton tipo="primario" icono="guardar" onClick={() => guardar(r._id)}>Guardar</Boton>
+                      <Boton tipo="neutro" icono="rechazar" onClick={() => setEditando(null)}>Cancelar</Boton>
+                    </div>
+                  </div>
                 ) : (
                   r.estado === 'confirmada' && (
-                    <>
-                      <button onClick={() => abrirEdicion(r)}>Editar</button>{' '}
+                    <div className="adm-acciones">
+                      <Boton tipo="editar" icono="editar" onClick={() => abrirEdicion(r)}>Editar</Boton>
                       {r.solicitud?.estado !== 'pendiente' && (
                         <>
-                          <button className="btn-peligro" onClick={() => solicitar(r._id, 'cancelacion')}>Solicitar cancelación</button>{' '}
-                          <button className="btn-peligro" onClick={() => solicitar(r._id, 'reembolso')}>Solicitar reembolso</button>
+                          <Boton tipo="cancelar" icono="cancelar" onClick={() => solicitar(r._id, 'cancelacion')}>Solicitar cancelación</Boton>
+                          <Boton tipo="reembolso" icono="reembolso" onClick={() => solicitar(r._id, 'reembolso')}>Solicitar reembolso</Boton>
                         </>
                       )}
                       {esAdmin && r.solicitud?.estado === 'pendiente' && (
                         <>
-                          <button className="btn-ok" onClick={() => resolver(r._id, 'aprobada')}>Aprobar</button>{' '}
-                          <button className="btn-sec" onClick={() => resolver(r._id, 'rechazada')}>Rechazar</button>
+                          <Boton tipo="aprobar" icono="aprobar" onClick={() => resolver(r._id, 'aprobada')}>Aprobar</Boton>
+                          <Boton tipo="neutro" icono="rechazar" onClick={() => resolver(r._id, 'rechazada')}>Rechazar</Boton>
                         </>
                       )}
-                      {!esAdmin && r.solicitud?.estado === 'pendiente' && <small>Esperando al administrador</small>}
-                    </>
+                      {!esAdmin && r.solicitud?.estado === 'pendiente' && <small className="adm-espera">Esperando al administrador</small>}
+                    </div>
                   )
                 )}
               </td>

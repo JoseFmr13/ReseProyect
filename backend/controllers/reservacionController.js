@@ -8,6 +8,7 @@ import { obtenerCatalogo, validarEventoElegido } from '../services/eventosServic
 import { obtenerCatalogoTours, validarToursElegidos, importeTours } from '../services/toursService.js';
 import { obtenerCatalogoCabinas, validarCabinaElegida } from '../services/cabinasService.js';
 import { idsCabinasOcupadas } from './cabinaController.js';
+import { tarifas } from '../config/tarifas.js';
 
 const populateOpts = [
   { path: 'cliente', select: 'nombreCompleto identificacion email telefono' },
@@ -15,7 +16,8 @@ const populateOpts = [
 ];
 
 export const crearReservacion = async (req, res) => {
-  const { clienteId, viajeId, tipoCamarote, numeroPasajeros, pago } = req.body;
+  const { clienteId, viajeId, tipoCamarote, pago } = req.body;
+  const numeroPasajeros = Number(req.body.numeroPasajeros);
 
   const cliente = await Cliente.findById(clienteId);
   if (!cliente) return res.status(404).json({ msg: 'Cliente no encontrado' });
@@ -25,11 +27,10 @@ export const crearReservacion = async (req, res) => {
 
   const camarote = viaje.camarotes.find((c) => c.tipo === tipoCamarote);
   if (!camarote) return res.status(400).json({ msg: 'Tipo de camarote inválido' });
-  if (numeroPasajeros > camarote.capacidadPersonas) {
-    return res.status(400).json({ msg: `Ese camarote admite máximo ${camarote.capacidadPersonas} pasajeros` });
+  // La capacidad se valida mas abajo contra las cabinas elegidas (o contra el camarote si no se eligio ninguna)
+  if (!Number.isInteger(numeroPasajeros) || numeroPasajeros < 1 || numeroPasajeros > tarifas.maxPasajeros) {
+    return res.status(400).json({ msg: `El número de pasajeros debe ser un entero entre 1 y ${tarifas.maxPasajeros}` });
   }
-
-  const importeViaje = camarote.precioPorPersona * numeroPasajeros;
 
   // Datos de la tarjeta: se usan solo para enviarlos al banco, nunca se guardan completos
   const numero = String(pago?.numeroTarjeta || '').replace(/\s/g, '');
@@ -73,24 +74,47 @@ export const crearReservacion = async (req, res) => {
     toursElegidos = resultadoTours.tours;
   }
 
-  // Cabina especifica (opcional): se valida contra el catálogo de Cabinas y que no esté ocupada en este viaje
-  let cabinaElegida = null;
-  if (req.body.idCabina) {
+  // Cabinas (una o varias): se validan contra el catálogo de Cabinas y que no estén ocupadas en este viaje
+  const idsPedidos = Array.isArray(req.body.idsCabinas)
+    ? req.body.idsCabinas
+    : (req.body.idCabina ? [req.body.idCabina] : []);
+  const idsCabinas = [...new Set(idsPedidos.map(String).filter(Boolean))];
+  if (idsCabinas.length > numeroPasajeros) {
+    return res.status(400).json({ msg: 'No puedes elegir más cabinas que pasajeros' });
+  }
+
+  let cabinasElegidas = [];
+  if (idsCabinas.length > 0) {
     let catalogoCabinas;
     try {
       catalogoCabinas = await obtenerCatalogoCabinas();
     } catch (err) {
       return res.status(502).json({ msg: `No se pudo consultar el catálogo de Cabinas: ${err.message}` });
     }
-    const resultadoCabina = validarCabinaElegida(catalogoCabinas, req.body.idCabina, numeroPasajeros);
-    if (resultadoCabina.error) return res.status(400).json({ msg: resultadoCabina.error });
-    if ((await idsCabinasOcupadas(viajeId)).includes(resultadoCabina.cabina.idCabina)) {
-      return res.status(409).json({ msg: 'Esa cabina ya está reservada para este viaje' });
+    const ocupadas = await idsCabinasOcupadas(viajeId);
+    for (const idCabina of idsCabinas) {
+      // Se valida que exista y se pueda reservar; la capacidad se revisa en conjunto abajo
+      const resultadoCabina = validarCabinaElegida(catalogoCabinas, idCabina, 1);
+      if (resultadoCabina.error) return res.status(400).json({ msg: resultadoCabina.error });
+      if (ocupadas.includes(resultadoCabina.cabina.idCabina)) {
+        return res.status(409).json({ msg: `La cabina ${resultadoCabina.cabina.numeroCabina} ya está reservada para este viaje` });
+      }
+      cabinasElegidas.push(resultadoCabina.cabina);
     }
-    cabinaElegida = resultadoCabina.cabina;
   }
 
-  const importe = importeViaje
+  // Capacidad: la suma de las cabinas elegidas o, si no se eligió ninguna, la del camarote
+  const capacidadTotal = cabinasElegidas.length > 0
+    ? cabinasElegidas.reduce((suma, c) => suma + c.capacidad, 0)
+    : camarote.capacidadPersonas;
+  if (numeroPasajeros > capacidadTotal) {
+    return res.status(400).json({
+      msg: `Las cabinas elegidas tienen lugar para ${capacidadTotal} persona(s); agrega otra cabina para los ${numeroPasajeros} pasajeros`,
+    });
+  }
+
+  // Mismo precio por persona, sin cargo extra
+  const importe = camarote.precioPorPersona * numeroPasajeros
     + (eventoElegido ? eventoElegido.precio * eventoElegido.numPersonas : 0)
     + importeTours(toursElegidos);
 
@@ -106,8 +130,9 @@ export const crearReservacion = async (req, res) => {
     cliente: clienteId,
     viaje: viajeId,
     tipoCamarote,
-    idCabina: cabinaElegida?.idCabina ?? null,
-    numeroCabina: cabinaElegida?.numeroCabina ?? null,
+    idCabina: cabinasElegidas[0]?.idCabina ?? null,
+    numeroCabina: cabinasElegidas[0]?.numeroCabina ?? null,
+    cabinas: cabinasElegidas.map((c) => ({ idCabina: c.idCabina, numeroCabina: c.numeroCabina, capacidad: c.capacidad })),
     numeroPasajeros,
     importe,
     evento: eventoElegido ?? undefined,
@@ -189,20 +214,28 @@ export const modificarReservacion = async (req, res) => {
   if (req.body.numeroPasajeros) {
     const viaje = await Viaje.findById(r.viaje);
     const cam = viaje.camarotes.find((c) => c.tipo === r.tipoCamarote);
-    if (req.body.numeroPasajeros > cam.capacidadPersonas) {
-      return res.status(400).json({ msg: `Máximo ${cam.capacidadPersonas} pasajeros en este camarote` });
+    const nuevoTotal = Number(req.body.numeroPasajeros);
+    if (!Number.isInteger(nuevoTotal) || nuevoTotal < 1 || nuevoTotal > tarifas.maxPasajeros) {
+      return res.status(400).json({ msg: `El número de pasajeros debe ser un entero entre 1 y ${tarifas.maxPasajeros}` });
     }
     const evento = r.evento?.idEvento ? r.evento : null;
-    if (evento && req.body.numeroPasajeros < evento.numPersonas) {
+    if (evento && nuevoTotal < evento.numPersonas) {
       return res.status(400).json({ msg: `Hay ${evento.numPersonas} personas asistiendo al evento; no puedes bajar de ese número` });
     }
     const mayorEnTours = Math.max(0, ...(r.tours || []).map((t) => t.numPersonas));
-    if (req.body.numeroPasajeros < mayorEnTours) {
+    if (nuevoTotal < mayorEnTours) {
       return res.status(400).json({ msg: `Hay ${mayorEnTours} personas en un tour; no puedes bajar de ese número` });
     }
-    r.numeroPasajeros = req.body.numeroPasajeros;
-    // El importe incluye el evento y los tours, si la reservación los tiene
-    r.importe = cam.precioPorPersona * r.numeroPasajeros
+    // Capacidad: la suma de las cabinas de la reservación o, si no tiene, la del camarote
+    const capacidadTotal = (r.cabinas || []).length > 0
+      ? r.cabinas.reduce((suma, c) => suma + (c.capacidad || 0), 0)
+      : cam.capacidadPersonas;
+    if (nuevoTotal > capacidadTotal) {
+      return res.status(400).json({ msg: `Las cabinas de la reservación tienen lugar para ${capacidadTotal} persona(s)` });
+    }
+    r.numeroPasajeros = nuevoTotal;
+    // El importe es el precio por persona, más el evento y los tours si la reservación los tiene
+    r.importe = cam.precioPorPersona * nuevoTotal
       + (evento ? evento.precio * evento.numPersonas : 0)
       + importeTours(r.tours || []);
   }

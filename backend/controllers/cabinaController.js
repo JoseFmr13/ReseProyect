@@ -6,8 +6,14 @@ import { obtenerCatalogoCabinas, soloReservables } from '../services/cabinasServ
 const ESTADOS_QUE_OCUPAN = ['pendiente_pago', 'confirmada', 'check_in'];
 
 // idCabina de las cabinas ya reservadas en un viaje (la misma cabina si se puede usar en otro viaje)
-export const idsCabinasOcupadas = (viajeId) =>
-  Reservacion.distinct('idCabina', { viaje: viajeId, idCabina: { $ne: null }, estado: { $in: ESTADOS_QUE_OCUPAN } });
+export const idsCabinasOcupadas = async (viajeId) => {
+  const filtro = { viaje: viajeId, estado: { $in: ESTADOS_QUE_OCUPAN } };
+  const [principales, adicionales] = await Promise.all([
+    Reservacion.distinct('idCabina', { ...filtro, idCabina: { $ne: null } }),
+    Reservacion.distinct('cabinas.idCabina', filtro),
+  ]);
+  return [...new Set([...principales, ...adicionales].filter(Boolean))];
+};
 
 // GET /api/cabinas/catalogo?viajeId=...
 // Cabinas que el equipo de Cabinas marca como reservables, sin las que ya estan ocupadas en ese viaje.

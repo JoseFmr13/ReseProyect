@@ -1,0 +1,129 @@
+/* Botones de la gestion de reservaciones (lista "Reservaciones registradas") */
+
+.adm-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.adm-acciones-edicion {
+  display: grid;
+  gap: 8px;
+  min-width: 220px;
+}
+
+.adm-acciones-edicion textarea {
+  resize: vertical;
+}
+
+.adm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+
+.adm-btn svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.adm-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(13, 43, 82, 0.16);
+}
+
+.adm-btn:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+.adm-btn:focus-visible {
+  outline: 2px solid #153e73;
+  outline-offset: 2px;
+}
+
+.adm-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Editar */
+.adm-editar {
+  background: #eaf2fd;
+  color: #0d2b52;
+  border-color: #bdd6f7;
+}
+.adm-editar:hover:not(:disabled) {
+  background: #d8e8fb;
+}
+
+/* Solicitar cancelacion */
+.adm-cancelar {
+  background: #fdecea;
+  color: #b3261e;
+  border-color: #f3c1bd;
+}
+.adm-cancelar:hover:not(:disabled) {
+  background: #fbd9d5;
+}
+
+/* Solicitar reembolso */
+.adm-reembolso {
+  background: #fff4e0;
+  color: #8a5300;
+  border-color: #f2d49b;
+}
+.adm-reembolso:hover:not(:disabled) {
+  background: #ffe8bd;
+}
+
+/* Aprobar */
+.adm-aprobar {
+  background: #1e7e4f;
+  color: #ffffff;
+}
+.adm-aprobar:hover:not(:disabled) {
+  background: #176640;
+}
+
+/* Rechazar / cancelar edicion */
+.adm-neutro {
+  background: #ffffff;
+  color: #4a5b70;
+  border-color: #cbd7ea;
+}
+.adm-neutro:hover:not(:disabled) {
+  background: #f0f4fa;
+}
+
+/* Guardar / Buscar / Enviar */
+.adm-primario {
+  background: linear-gradient(90deg, #0d2b52 0%, #153e73 100%);
+  color: #ffffff;
+}
+.adm-primario:hover:not(:disabled) {
+  background: linear-gradient(90deg, #0a2243 0%, #11345f 100%);
+}
+
+.adm-espera {
+  font-size: 12px;
+  color: #536e94;
+}

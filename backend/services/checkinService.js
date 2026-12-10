@@ -22,6 +22,7 @@ export const enviarReservacionACheckin = async (reservacionId) => {
       body: JSON.stringify({
         clave_reserva: r.folio,
         cabina: r.idCabina || r.tipoCamarote,
+        cabinas: (r.cabinas || []).map((c) => c.idCabina),
         fecha_embarque: dia(salida),
         fecha_desembarque: dia(regreso),
         pasajeros: [

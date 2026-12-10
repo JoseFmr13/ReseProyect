@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 import { fecha, moneda, errorMsg } from '../utils/format';
 import Administracion from './Administracion';
+import Calendario from '../components/Calendario';
 import './ReservacionesUnificadas.css';
 
 const INTERVALO_MS = 2500;
@@ -28,6 +29,15 @@ const obtenerFotoDestino = (destino = '') => {
 };
 
 const fechaEvento = (f) => (f ? f.split('-').reverse().join('/') : '');
+
+// Dia del viaje como AAAA-MM-DD en hora local (igual que la fecha que se muestra en pantalla)
+const claveDia = (f) => {
+  const d = new Date(f);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const diaLegible = (clave) => clave.split('-').reverse().join('/');
+const agotado = (v) => v.camarotes.every((c) => c.disponibles === 0);
+const manana = claveDia(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + 1));
 
 const vencimientoValido = (v) => {
   const m = /^(0[1-9]|1[0-2])\/(\d{2})$/.exec(v);
@@ -61,11 +71,12 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
   const [viaje, setViaje] = useState(null);
   const [tipo, setTipo] = useState('');
   const [pasajeros, setPasajeros] = useState(1);
+  const [dia, setDia] = useState(''); // dia elegido en el calendario (AAAA-MM-DD); vacio = todas las fechas
 
   // Cabinas, eventos y tours
   const [cabinas, setCabinas] = useState([]);
   const [avisoCabinas, setAvisoCabinas] = useState('');
-  const [cabinaId, setCabinaId] = useState('');
+  const [cabinasSel, setCabinasSel] = useState(['']); // una casilla por cabina; se pueden agregar mas
 
   const [eventos, setEventos] = useState([]);
   const [avisoEventos, setAvisoEventos] = useState('');
@@ -94,7 +105,6 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
   useEffect(() => {
     api.get('/viajes').then(({ data }) => {
       setViajes(data);
-      if (data.length > 0) setViaje(data[0]);
     });
 
     api.get('/eventos/catalogo')
@@ -108,7 +118,7 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
 
   // Cargar cabinas cuando cambia el viaje
   useEffect(() => {
-    setCabinaId('');
+    setCabinasSel(['']);
     setCabinas([]);
     setAvisoCabinas('');
     if (!viaje) return;
@@ -156,8 +166,9 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
 
   // Cálculos en vivo para el resumen
   const camarote = viaje?.camarotes.find((c) => c.tipo === tipo);
-  const maxPasajerosCamarote = camarote?.capacidadPersonas || 6;
-  const opcionesPasajeros = Array.from({ length: maxPasajerosCamarote }, (_, i) => i + 1);
+  // Los pasajeros no se limitan a la capacidad de una cabina: se agregan mas cabinas al mismo precio por persona
+  const maxPasajeros = viaje?.tarifas?.maxPasajeros ?? camarote?.capacidadPersonas ?? 6;
+  const opcionesPasajeros = Array.from({ length: maxPasajeros }, (_, i) => i + 1);
   const opcionesAsistentes = Array.from({ length: Math.max(1, Number(pasajeros) || 1) }, (_, i) => i + 1);
 
   const evento = eventos.find((e) => e.idEvento === eventoId);
@@ -172,23 +183,63 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
     .filter((t) => t.idTour);
 
   const totalTours = toursElegidos.reduce((suma, t) => suma + t.precio * t.numPersonas, 0);
-  const total = camarote
-    ? camarote.precioPorPersona * Number(pasajeros || 1) + totalEvento + totalTours
-    : totalEvento + totalTours;
 
   const delTipo = tipo
     ? cabinas.filter((c) => c.categoriaTipo.toLowerCase() === tipo.toLowerCase())
     : [];
   const hayCoincidencia = delTipo.length > 0;
   const cabinasMostradas = hayCoincidencia ? delTipo : cabinas;
-  const cabina = cabinas.find((c) => c.idCabina === cabinaId);
+  // Opciones de una casilla: las cabinas que no estan elegidas en otra casilla
+  const opcionesCabina = (indice) =>
+    cabinasMostradas.filter((c) => c.idCabina === cabinasSel[indice] || !cabinasSel.includes(c.idCabina));
+  // Cabinas elegidas (sin casillas vacias) y su capacidad en conjunto
+  const cabinasElegidas = cabinasSel
+    .map((id) => cabinas.find((c) => c.idCabina === id))
+    .filter(Boolean);
+  const capacidadTotal = cabinasElegidas.length > 0
+    ? cabinasElegidas.reduce((suma, c) => suma + c.capacidad, 0)
+    : (camarote?.capacidadPersonas ?? 0);
+  const faltanLugares = Math.max(0, Number(pasajeros || 1) - capacidadTotal);
+  const capacidadCompleta = cabinasElegidas.length > 0 && faltanLugares === 0;
+  // Una casilla vacia se bloquea si las otras cabinas ya cubren a todos los pasajeros
+  const casillaBloqueada = (indice) =>
+    !cabinasSel[indice] &&
+    cabinasSel.reduce((suma, id, i) => (i === indice ? suma : suma + (cabinas.find((c) => c.idCabina === id)?.capacidad || 0)), 0) >=
+      Number(pasajeros || 1);
+
+  // Mismo precio por persona sin importar cuantas cabinas se agreguen
+  const subtotalViaje = camarote ? camarote.precioPorPersona * Number(pasajeros || 1) : 0;
+  const total = subtotalViaje + totalEvento + totalTours;
+
+  // Calendario: viajes del dia elegido y proximas fechas con lugar
+  const viajesMostrados = dia ? viajes.filter((v) => claveDia(v.fechaSalida) === dia) : [];
+  const hayLugarEnElDia = viajesMostrados.some((v) => !agotado(v));
+  const setConLugar = new Set(viajes.filter((v) => !agotado(v)).map((v) => claveDia(v.fechaSalida)));
+  const setAgotados = new Set(viajes.filter((v) => agotado(v)).map((v) => claveDia(v.fechaSalida)));
+  const diasConLugar = [...setConLugar].sort().slice(0, 6);
+
+  const elegirDia = (nuevo) => {
+    setDia(nuevo);
+    setViaje(null);
+    setTipo('');
+    setCabinasSel(['']);
+  };
 
   const cambiarCliente = (e) =>
     setClienteForm({ ...clienteForm, [e.target.name]: e.target.value });
 
+  const cambiarCabina = (indice, id) =>
+    setCabinasSel((prev) => prev.map((c, i) => (i === indice ? id : c)));
+
+  const agregarCabina = () => setCabinasSel((prev) => [...prev, '']);
+
+  const quitarCabina = (indice) =>
+    setCabinasSel((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== indice) : ['']));
+
   const cambiarPasajeros = (valor) => {
     const num = Number(valor) || 1;
     setPasajeros(num);
+    setCabinasSel((prev) => prev.slice(0, Math.max(1, num))); // no mas cabinas que pasajeros
     if (Number(personasEvento) > num) setPersonasEvento(num);
     if (Number(personasTourNuevo) > num) setPersonasTourNuevo(num);
     setToursSel((prev) =>
@@ -214,7 +265,7 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
     setClienteForm(clienteInicial);
     setTipo('');
     setPasajeros(1);
-    setCabinaId('');
+    setCabinasSel(['']);
     setEventoId('');
     setPersonasEvento(1);
     setPersonasTourNuevo(1);
@@ -234,8 +285,15 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
       setResultado({ ok: false, msg: 'Selecciona un viaje y un tipo de camarote antes de continuar.' });
       return;
     }
-    if (cabinasMostradas.length > 0 && !cabina) {
+    if (cabinasMostradas.length > 0 && cabinasElegidas.length === 0) {
       setResultado({ ok: false, msg: 'Selecciona una cabina disponible.' });
+      return;
+    }
+    if (faltanLugares > 0) {
+      setResultado({
+        ok: false,
+        msg: `Las cabinas elegidas tienen lugar para ${capacidadTotal} persona(s). Agrega otra cabina para los ${pasajeros} pasajeros.`,
+      });
       return;
     }
     if (!aceptoTerminos) {
@@ -281,7 +339,7 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
         clienteId: clienteRegistrado._id,
         viajeId: viaje._id,
         tipoCamarote: tipo,
-        idCabina: cabina?.idCabina,
+        idsCabinas: cabinasElegidas.map((c) => c.idCabina),
         numeroPasajeros: Number(pasajeros),
         pago: payloadPago,
         evento: evento
@@ -413,17 +471,50 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
             <section className="ru-bloque">
               <div className="ru-bloque-header"> Selecciona tu viaje</div>
               <div className="ru-bloque-body">
+                <div>
+                  <strong style={{ display: 'block', fontSize: 13, marginBottom: 4 }}>Día de la reservación (fecha de salida)</strong>
+                  <Calendario value={dia} onChange={elegirDia} conLugar={setConLugar} agotados={setAgotados} min={manana} />
+                  {dia && !hayLugarEnElDia && (
+                    <div className="ru-alerta error" style={{ marginTop: 8 }}>
+                      Sin disponibilidad para el {diaLegible(dia)}.
+                      {diasConLugar.length > 0 && (
+                        <>
+                          {' '}Fechas con lugar:{' '}
+                          {diasConLugar.map((d) => (
+                            <button
+                              type="button"
+                              key={d}
+                              onClick={() => elegirDia(d)}
+                              style={{ marginLeft: 6 }}
+                            >
+                              {diaLegible(d)}
+                            </button>
+                          ))}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {!dia && (
+                  <div className="ru-alerta info" style={{ marginTop: 8 }}>
+                    Elige un día en el calendario para ver los viajes disponibles.
+                  </div>
+                )}
+
                 <div className="ru-viajes-grid">
-                  {viajes.map((v) => {
+                  {viajesMostrados.map((v) => {
                     const activo = viaje?._id === v._id;
                     return (
                       <div
                         key={v._id}
                         className={`ru-viaje-card ${activo ? 'seleccionado' : ''}`}
+                        style={agotado(v) ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
                         onClick={() => {
+                          if (agotado(v)) return;
                           setViaje(v);
                           setTipo('');
-                          setCabinaId('');
+                          setCabinasSel(['']);
                         }}
                       >
                         <span className="ru-radio-dot" />
@@ -436,6 +527,7 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
                           <strong>{v.destino}</strong>
                           <div>Salida: {fecha(v.fechaSalida)}</div>
                           <div>Duración: {v.duracionDias} días</div>
+                          {agotado(v) && <div><strong>Sin disponibilidad</strong></div>}
                         </div>
                       </div>
                     );
@@ -455,14 +547,14 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
                       value={tipo}
                       onChange={(e) => {
                         setTipo(e.target.value);
-                        setCabinaId('');
+                        setCabinasSel(['']);
                       }}
                       required
                     >
                       <option value="">-- Selecciona --</option>
                       {viaje?.camarotes.map((c) => (
                         <option key={c.tipo} value={c.tipo} disabled={c.disponibles === 0}>
-                          {c.tipo} ({moneda(c.precioPorPersona)}/pers · {c.disponibles} disp.)
+                          {c.tipo} ({moneda(c.precioPorPersona)}/pers · cap. {c.capacidadPersonas} · {c.disponibles} disp.)
                         </option>
                       ))}
                     </select>
@@ -484,21 +576,107 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
                   </div>
 
                   <div className="ru-field">
-                    <label>Cabina <span>*</span></label>
+                    <label>Cabina 1 <span>*</span></label>
                     <select
-                      value={cabinaId}
-                      onChange={(e) => setCabinaId(e.target.value)}
-                      disabled={cabinasMostradas.length === 0}
+                      value={cabinasSel[0] || ''}
+                      onChange={(e) => cambiarCabina(0, e.target.value)}
+                      disabled={cabinasMostradas.length === 0 || casillaBloqueada(0)}
                     >
                       <option value="">-- Selecciona una cabina --</option>
-                      {cabinasMostradas.map((c) => (
-                        <option key={c.idCabina} value={c.idCabina} disabled={c.capacidad < Number(pasajeros)}>
+                      {opcionesCabina(0).map((c) => (
+                        <option key={c.idCabina} value={c.idCabina}>
                           Cabina {c.numeroCabina} · {c.categoriaTipo} (cap. {c.capacidad})
                         </option>
                       ))}
                     </select>
                   </div>
                 </div>
+
+                {cabinasMostradas.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+                    {cabinasSel.slice(1).map((id, i) => (
+                      <div
+                        key={i + 1}
+                        style={{
+                          flex: '1 1 240px',
+                          maxWidth: 360,
+                          border: '1px solid #bdd6f7',
+                          borderRadius: 10,
+                          padding: '10px 12px',
+                          background: '#ffffff',
+                          display: 'grid',
+                          gap: 6,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <strong style={{ color: '#163258', fontSize: 13.5 }}>Cabina {i + 2}</strong>
+                          <button
+                            type="button"
+                            onClick={() => quitarCabina(i + 1)}
+                            style={{
+                              background: '#d93025',
+                              color: '#ffffff',
+                              border: 'none',
+                              borderRadius: 6,
+                              padding: '3px 10px',
+                              fontSize: 12,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Quitar
+                          </button>
+                        </div>
+                        <div className="ru-field">
+                          <select value={id} onChange={(e) => cambiarCabina(i + 1, e.target.value)} disabled={casillaBloqueada(i + 1)}>
+                            <option value="">-- Selecciona una cabina --</option>
+                            {opcionesCabina(i + 1).map((c) => (
+                              <option key={c.idCabina} value={c.idCabina}>
+                                Cabina {c.numeroCabina} · {c.categoriaTipo} (cap. {c.capacidad})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={agregarCabina}
+                      disabled={
+                        capacidadCompleta ||
+                        cabinasSel.includes('') ||
+                        cabinasSel.length >= Number(pasajeros || 1) ||
+                        cabinasSel.length >= cabinasMostradas.length
+                      }
+                      style={{
+                        background: '#ffffff',
+                        color: '#0d2b52',
+                        border: '2px solid #153e73',
+                        borderRadius: 10,
+                        padding: '10px 20px',
+                        fontSize: 14,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      + Agregar cabina
+                    </button>
+                  </div>
+                )}
+
+                {capacidadCompleta && (
+                  <span className="ru-hint">
+                    Capacidad completa: las cabinas elegidas tienen lugar para los {pasajeros} pasajeros.
+                  </span>
+                )}
+
+                {camarote && faltanLugares > 0 && (
+                  <span className="ru-hint">
+                    Las cabinas elegidas tienen lugar para {capacidadTotal} persona(s). Agrega otra cabina para las{' '}
+                    {faltanLugares} restante(s); el precio por persona es el mismo.
+                  </span>
+                )}
 
                 {avisoCabinas && (
                   <span className="ru-hint">
@@ -775,7 +953,9 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
                     {tipo || 'Sin seleccionar'}
                     <br />
                     {pasajeros} {Number(pasajeros) === 1 ? 'pasajero' : 'pasajeros'}
-                    {cabina ? ` · Cabina ${cabina.numeroCabina}` : ''}
+                    {cabinasElegidas.length > 0
+                      ? ` · ${cabinasElegidas.length === 1 ? 'Cabina' : 'Cabinas'} ${cabinasElegidas.map((c) => c.numeroCabina).join(', ')}`
+                      : ''}
                   </span>
                 </div>
               </div>
