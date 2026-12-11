@@ -4,6 +4,7 @@ import api from '../services/api';
 import { fecha, moneda, errorMsg } from '../utils/format';
 import Administracion from './Administracion';
 import Calendario from '../components/Calendario';
+import TicketModal from '../components/TicketModal';
 import './ReservacionesUnificadas.css';
 
 const INTERVALO_MS = 2500;
@@ -94,12 +95,14 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
   const [tarjeta, setTarjeta] = useState('');
   const [vencimiento, setVencimiento] = useState('');
   const [cvv, setCvv] = useState('');
+  const [titular, setTitular] = useState(null); // null = usar el nombre del cliente hasta que se escriba otro
   const [aceptoTerminos, setAceptoTerminos] = useState(true);
 
   // Estado de envío / banco
   const [cargando, setCargando] = useState(false);
   const [pendiente, setPendiente] = useState(null);
   const [resultado, setResultado] = useState(null);
+  const [ticketAbierto, setTicketAbierto] = useState(false);
 
   // Cargar viajes, eventos y tours al montar
   useEffect(() => {
@@ -126,6 +129,11 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
       .then(({ data }) => setCabinas(data))
       .catch((err) => setAvisoCabinas(errorMsg(err)));
   }, [viaje]);
+
+  // En cuanto el pago queda confirmado se muestra el ticket con los datos de la reservacion y del banco
+  useEffect(() => {
+    if (resultado?.ok) setTicketAbierto(true);
+  }, [resultado]);
 
   // Polling mientras el banco confirma pagos pendientes
   useEffect(() => {
@@ -210,6 +218,7 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
   // Mismo precio por persona sin importar cuantas cabinas se agreguen
   const subtotalViaje = camarote ? camarote.precioPorPersona * Number(pasajeros || 1) : 0;
   const total = subtotalViaje + totalEvento + totalTours;
+  const nombreTitular = (titular ?? clienteForm.nombreCompleto ?? '').trim();
 
   // Calendario: viajes del dia elegido y proximas fechas con lugar
   const viajesMostrados = dia ? viajes.filter((v) => claveDia(v.fechaSalida) === dia) : [];
@@ -273,8 +282,10 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
     setTarjeta('');
     setVencimiento('');
     setCvv('');
+    setTitular(null);
     setResultado(null);
     setPendiente(null);
+    setTicketAbierto(false);
   };
 
   const confirmarReservacion = async (e) => {
@@ -298,6 +309,10 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
     }
     if (!aceptoTerminos) {
       setResultado({ ok: false, msg: 'Debes aceptar los términos y condiciones.' });
+      return;
+    }
+    if (metodoPago === 'tarjeta' && !nombreTitular) {
+      setResultado({ ok: false, msg: 'Escribe el nombre del titular de la tarjeta.' });
       return;
     }
     if (metodoPago === 'tarjeta' && !vencimientoValido(vencimiento)) {
@@ -326,7 +341,7 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
           ? {
               metodo: 'tarjeta',
               numeroTarjeta: tarjeta,
-              nomCompleto: clienteForm.nombreCompleto,
+              nomCompleto: nombreTitular,
               vencimiento,
               cvv,
             }
@@ -360,6 +375,7 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
       setTarjeta('');
       setVencimiento('');
       setCvv('');
+      setTitular(null);
     } catch (err) {
       setResultado({ ok: false, msg: errorMsg(err) });
     }
@@ -829,6 +845,16 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
                 </div>
 
                 {metodoPago === 'tarjeta' ? (
+                  <>
+                  <div className="ru-field" style={{ marginBottom: 12 }}>
+                    <label>Nombre del titular de la cuenta <span>*</span></label>
+                    <input
+                      placeholder="Como aparece en la tarjeta"
+                      value={titular ?? clienteForm.nombreCompleto ?? ''}
+                      onChange={(e) => setTitular(e.target.value)}
+                      required
+                    />
+                  </div>
                   <div className="ru-row-3">
                     <div className="ru-field">
                       <label>Número de tarjeta <span>*</span></label>
@@ -864,6 +890,7 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
                       />
                     </div>
                   </div>
+                  </>
                 ) : (
                   <span className="ru-hint">
                     Se generará la referencia de {metodoPago === 'paypal' ? 'PayPal' : 'transferencia SPEI'} a nombre de{' '}
@@ -890,8 +917,15 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
                 <strong>{moneda(resultado.reservacion.importe)}</strong>{' '}
                 <button
                   type="button"
+                  onClick={() => setTicketAbierto(true)}
+                  style={{ marginLeft: 10, padding: '4px 12px', borderRadius: 6, border: '1px solid #137333', background: '#ffffff', color: '#137333', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Ver ticket
+                </button>
+                <button
+                  type="button"
                   onClick={limpiarFormulario}
-                  style={{ marginLeft: 10, padding: '4px 10px', borderRadius: 6, border: 'none', background: '#137333', color: '#fff', cursor: 'pointer' }}
+                  style={{ marginLeft: 8, padding: '4px 10px', borderRadius: 6, border: 'none', background: '#137333', color: '#fff', cursor: 'pointer' }}
                 >
                   Nueva reservación
                 </button>
@@ -987,6 +1021,14 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
             </div>
           </aside>
         </div>
+      )}
+
+      {ticketAbierto && resultado?.ok && (
+        <TicketModal
+          reservacion={resultado.reservacion}
+          onCerrar={() => setTicketAbierto(false)}
+          onNueva={limpiarFormulario}
+        />
       )}
     </div>
   );

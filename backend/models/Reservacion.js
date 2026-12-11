@@ -47,6 +47,7 @@ const reservacionSchema = new mongoose.Schema({
   pago: {
     metodo: String,
     ultimos4: String,
+    titular: String, // titular de la cuenta con la que se pago
     estado: { type: String, enum: ['pendiente', 'aprobado', 'rechazado', 'reembolsado'], default: 'pendiente' },
     referencia: String,
     noTr: String, // numero de transaccion que asigna el banco (es el folio de pago)

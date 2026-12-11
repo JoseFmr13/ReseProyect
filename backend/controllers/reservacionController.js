@@ -141,6 +141,7 @@ export const crearReservacion = async (req, res) => {
     pago: {
       metodo: pago.metodo || 'tarjeta',
       ultimos4: numero.slice(-4),     // nunca guardamos la tarjeta completa
+      titular,                        // nombre del titular de la cuenta, para el ticket
       estado: 'pendiente',
       referencia: `PAY-${Date.now()}`,
     },
