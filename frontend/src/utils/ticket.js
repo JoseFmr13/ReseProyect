@@ -2,6 +2,8 @@
 // No usa librerias externas.
 
 const MARCA = 'Crucero Mouse';
+const AREA = 'Reservaciones';
+const PROCESO = 'PROC05';
 
 const METODOS = {
   tarjeta: 'Tarjeta de crédito',
@@ -116,6 +118,7 @@ export function ticketHtml(r) {
   .cabecera { background: linear-gradient(90deg, #0d2b52, #153e73); color: #fff; padding: 18px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
   .cabecera h1 { margin: 0; font-size: 20px; letter-spacing: .5px; }
   .cabecera p { margin: 2px 0 0; font-size: 12px; opacity: .85; }
+  .cabecera .claves { margin-top: 6px; font-size: 12px; font-weight: 600; opacity: 1; letter-spacing: .3px; }
   .folio { text-align: right; }
   .folio small { display: block; font-size: 11px; opacity: .8; }
   .folio strong { font-size: 17px; letter-spacing: .5px; }
@@ -141,7 +144,7 @@ export function ticketHtml(r) {
 <body>
   <div class="ticket">
     <div class="cabecera">
-      <div><h1>${MARCA}</h1><p>Ticket de reservación</p></div>
+      <div><h1>${MARCA}</h1><p>Ticket de reservación</p><p class="claves">Área: ${AREA} &nbsp;|&nbsp; Proceso: ${PROCESO}</p></div>
       <div class="folio"><small>Folio</small><strong>${esc(d.folio)}</strong></div>
     </div>
     <div class="estado">PAGO CONFIRMADO</div>
@@ -232,16 +235,17 @@ export function ticketPdfBlob(r) {
   const GRIS = [0.36, 0.42, 0.51];
 
   // Encabezado
-  rect(0, 0, ANCHO, 82, AZUL);
+  rect(0, 0, ANCHO, 92, AZUL);
   texto(MARGEN, 36, MARCA.toUpperCase(), 21, { negrita: true, color: [1, 1, 1] });
-  texto(MARGEN, 56, 'Ticket de reservación', 11, { color: [0.82, 0.88, 0.97] });
+  texto(MARGEN, 55, 'Ticket de reservación', 11, { color: [0.82, 0.88, 0.97] });
+  texto(MARGEN, 74, `Área: ${AREA}   |   Proceso: ${PROCESO}`, 10.5, { negrita: true, color: [1, 1, 1] });
   texto(ANCHO - MARGEN, 34, 'Folio', 9, { color: [0.82, 0.88, 0.97], alinear: 'der' });
   texto(ANCHO - MARGEN, 56, d.folio, 17, { negrita: true, color: [1, 1, 1], alinear: 'der' });
 
   // Estado
-  rect(0, 82, ANCHO, 26, [0.89, 0.96, 0.91]);
-  texto(ANCHO / 2 - anchoTexto('PAGO CONFIRMADO', 11, true) / 2, 99, 'PAGO CONFIRMADO', 11, { negrita: true, color: [0.07, 0.45, 0.2] });
-  y = 134;
+  rect(0, 92, ANCHO, 26, [0.89, 0.96, 0.91]);
+  texto(ANCHO / 2 - anchoTexto('PAGO CONFIRMADO', 11, true) / 2, 109, 'PAGO CONFIRMADO', 11, { negrita: true, color: [0.07, 0.45, 0.2] });
+  y = 144;
 
   const seccion = (titulo) => {
     texto(MARGEN, y, titulo.toUpperCase(), 10.5, { negrita: true, color: AZUL2 });

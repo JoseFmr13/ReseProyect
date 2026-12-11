@@ -1,0 +1,38 @@
+.cl-encabezado { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cl-encabezado h2 { margin: 8px 0; }
+
+/* Botones: colores explicitos porque el estilo global de button pone texto blanco */
+.cl-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; line-height: 1.2; }
+.cl-btn svg { flex: 0 0 auto; }
+.cl-btn-principal { background: #0b66b2; color: #ffffff; border: 1px solid #0b66b2; }
+.cl-btn-principal:hover:not(:disabled) { background: #095089; }
+.cl-btn-borde { background: #ffffff; color: #0b3d66; border: 1px solid #9fb3c8; }
+.cl-btn-borde:hover { background: #e6f1fb; }
+.cl-btn-sec { background: #eef2f6; color: #33475b; border: 1px solid #d0dae4; }
+.cl-btn-sec:hover { background: #e1e8ef; }
+.cl-btn-texto { background: transparent; color: #33475b; border: 1px solid transparent; text-decoration: underline; }
+
+.cl-aviso { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #e8f5ee; border: 1px solid #b5dcc4; color: #1f5c3a; border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-weight: 600; }
+.cl-aviso span { flex: 1; min-width: 200px; }
+
+.cl-tabla td { vertical-align: middle; }
+.cl-centro { text-align: center !important; }
+.cl-id { font-size: 12px; color: #5d7083; font-weight: 400; }
+.cl-vacio { color: #5d7083; text-align: center; padding: 14px; }
+.cl-acciones { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.cl-contador { min-width: 36px; padding: 4px 10px; border-radius: 999px; background: #e6f1fb; color: #0b3d66; border: 1px solid #b7d3ee; font-weight: 700; }
+.cl-contador:hover { background: #d3e7f9; }
+
+.cl-fila-historial td { background: #f7fafc; padding: 0; }
+.cl-panel-historial { padding: 12px 16px; }
+.cl-historial { margin-top: 8px; }
+.cl-estado { padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #dde6ee; color: #33475b; white-space: nowrap; }
+.cl-estado-confirmada, .cl-estado-check_in { background: #d9f0e2; color: #1f5c3a; }
+.cl-estado-cancelada, .cl-estado-pago_rechazado { background: #f6dcd8; color: #8a2a1f; }
+.cl-estado-pendiente_pago { background: #fbeccb; color: #7a5a00; }
+
+.cl-fondo { position: fixed; inset: 0; background: rgba(11, 33, 54, .5); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+.cl-modal { background: #ffffff; border-radius: 12px; padding: 22px; width: 100%; max-width: 460px; max-height: 92vh; overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+.cl-modal h3 { margin: 0 0 4px; }
+.cl-modal-botones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }

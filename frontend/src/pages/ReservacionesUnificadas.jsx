@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useLocation } from 'react-router-dom';
 import api from '../services/api';
 import { fecha, moneda, errorMsg } from '../utils/format';
 import Administracion from './Administracion';
@@ -63,9 +63,25 @@ const clienteInicial = {
 export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const vistaActual = searchParams.get('vista') || vistaInicial;
+  const location = useLocation();
 
   // Datos del cliente
   const [clienteForm, setClienteForm] = useState(clienteInicial);
+  // Cliente elegido en el directorio (boton Reservar de Clientes): sus datos llegan ya llenos
+  const [clienteDirectorio, setClienteDirectorio] = useState(null);
+
+  useEffect(() => {
+    const c = location.state?.cliente;
+    if (!c) return;
+    setClienteForm({
+      nombreCompleto: c.nombreCompleto || '',
+      identificacion: c.identificacion || '',
+      telefono: c.telefono || '',
+      email: c.email || '',
+      domicilio: c.domicilio || '',
+    });
+    setClienteDirectorio(c);
+  }, []);
 
   // Catálogos y selección de viaje
   const [viajes, setViajes] = useState([]);
@@ -272,6 +288,7 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
 
   const limpiarFormulario = () => {
     setClienteForm(clienteInicial);
+    setClienteDirectorio(null);
     setTipo('');
     setPasajeros(1);
     setCabinasSel(['']);
@@ -424,6 +441,12 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
             <section className="ru-bloque">
               <div className="ru-bloque-header">  Datos del Cliente</div>
               <div className="ru-bloque-body">
+                {clienteDirectorio && (
+                  <p style={{ margin: '0 0 12px', color: '#33475b', fontSize: 14 }}>
+                    Datos cargados del cliente {clienteDirectorio.idCliente}. Si cambias la identificación
+                    se registrará como otro cliente; para corregir sus datos usa Editar en Clientes.
+                  </p>
+                )}
                 <div className="ru-row-3">
                   <div className="ru-field">
                     <label>Nombre completo <span>*</span></label>
