@@ -2,7 +2,7 @@
 
 export const integraciones = {
   // Banco (Equipo 1): API a la que Reservaciones envia el cobro.
-  bancoUrl: 'https://cleveland-validity-elections-proceeding.trycloudflare.com/DATOS_TRANS',
+  bancoUrl: 'https://separation-easier-numerous-guidance.trycloudflare.com/DATOS_TRANS',
   bancoApiKey: '',
   cuentaDestino: 'CTA-0005', // cuenta destino; cambia si Banco te da otra
 

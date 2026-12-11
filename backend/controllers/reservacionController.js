@@ -5,7 +5,7 @@ import mongoose from 'mongoose';
 import { enviarPagoAlBanco, enviarReembolsoAlBanco } from '../services/bancoService.js';
 import { aplicarResultadoPago, interpretarEstado } from '../services/pagoService.js';
 import { obtenerCatalogo, validarEventoElegido } from '../services/eventosService.js';
-import { obtenerCatalogoTours, validarToursElegidos, importeTours } from '../services/toursService.js';
+import { obtenerCatalogoTours, validarToursElegidos, importeTours, sincronizarTours } from '../services/toursService.js';
 import { obtenerCatalogoCabinas, validarCabinaElegida } from '../services/cabinasService.js';
 import { idsCabinasOcupadas } from './cabinaController.js';
 import { tarifas } from '../config/tarifas.js';
@@ -315,6 +315,8 @@ export const resolverSolicitud = async (req, res) => {
     { $inc: { 'camarotes.$.disponibles': 1 } }
   );
   await r.save();
+  // Tours recupera los lugares de los tours de esta reservacion
+  sincronizarTours(r._id, 'cancelar').catch((e) => console.warn('Tours:', e.message));
   res.json(await r.populate(populateOpts));
 };
 

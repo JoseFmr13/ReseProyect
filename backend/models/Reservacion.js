@@ -69,6 +69,13 @@ const reservacionSchema = new mongoose.Schema({
     fecha: Date,
     error: String,
   },
+  // Aviso a Tours de los lugares vendidos (para que descuenten su disponibilidad), por tour
+  sincronizacionTours: {
+    enviado: { type: Boolean, default: false }, // true cuando todos los tours ya se descontaron
+    fecha: Date,
+    error: String,
+    tours: [{ _id: false, idTour: String, enviado: Boolean, liberado: Boolean }],
+  },
   solicitud: {
     tipo: { type: String, enum: ['cancelacion', 'reembolso'] },
     motivo: String,
