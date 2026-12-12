@@ -69,6 +69,12 @@ const reservacionSchema = new mongoose.Schema({
     fecha: Date,
     error: String,
   },
+  // Ultimo envio de la lista de pasajeros del evento a Eventos (automatico al confirmar o cancelar)
+  sincronizacionEvento: {
+    enviado: Boolean,
+    fecha: Date,
+    error: String,
+  },
   // Aviso a Tours de los lugares vendidos (para que descuenten su disponibilidad), por tour
   sincronizacionTours: {
     enviado: { type: Boolean, default: false }, // true cuando todos los tours ya se descontaron

@@ -1,6 +1,9 @@
 // URL de la API de tours para nosotros poder consumirla
+const url = 'https://subsidiary-habitat-marvel-pet.trycloudflare.com';
+
 export const tours = {
-  catalogoUrl: 'https://proposition-option-ellis-folders.trycloudflare.com/api/Tours/Reservaciones',
-  reservacionesUrl: 'https://proposition-option-ellis-folders.trycloudflare.com/api/tours/descontar-cupo',
+
+  catalogoUrl: `${url}/api/Tours/Reservaciones`,
+  reservacionesUrl: `${url}/api/tours/descontar-cupo`,
   apiKey: '', // Tours no pidió clave
 };

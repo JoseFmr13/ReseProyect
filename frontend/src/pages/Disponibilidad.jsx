@@ -23,6 +23,7 @@ export default function Disponibilidad() {
       {viajes.map((v) => (
         <div className="tarjeta" key={v._id}>
           <strong>{v.destino}</strong> · sale {fecha(v.fechaSalida)} · {v.duracionDias} días
+          {v.reservado && <span className="etiqueta" style={{ marginLeft: 8, background: '#fdecea', color: '#8a2a1f' }}>Ya reservada</span>}
           <table>
             <thead><tr><th>Camarote</th><th>Precio por persona</th><th>Capacidad</th><th>Disponibles</th></tr></thead>
             <tbody>

@@ -2,6 +2,7 @@ import Reservacion from '../models/Reservacion.js';
 import Viaje from '../models/Viaje.js';
 import { enviarReservacionACheckin } from './checkinService.js';
 import { sincronizarTours } from './toursService.js';
+import { sincronizarEvento } from './eventosService.js';
 
 // Traduce el estado que manda el banco a 'confirmado' | 'rechazado' | 'desconocido'.
 // Primero se revisan los negativos, para que "NO CONFIRMADO" no se tome como confirmado.
@@ -38,6 +39,8 @@ export const aplicarResultadoPago = async (reservacionId, resultado, datos = {})
       enviarReservacionACheckin(r._id).catch((e) => console.warn('Check In:', e.message));
       // Tours descuenta de su disponibilidad los lugares de los tours de esta reservacion
       sincronizarTours(r._id, 'reservar').catch((e) => console.warn('Tours:', e.message));
+      // Eventos recibe la lista de pasajeros actualizada del evento de esta reservacion
+      if (r.evento?.idEvento) sincronizarEvento(r.evento.idEvento).catch((e) => console.warn('Eventos:', e.message));
     }
     return r;
   }

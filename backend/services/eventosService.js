@@ -1,4 +1,5 @@
 import { eventos } from '../config/eventos.js';
+import Reservacion from '../models/Reservacion.js';
 
 // Conexion con Eventos (Equipo 2): consulta del catalogo (interfaz 9) y envio de la lista
 // de pasajeros de un evento (interfaz 3 RSV_VENDIDAS_EV).
@@ -118,4 +119,30 @@ export const enviarListaAEventos = async (cuerpo) => {
     throw new Error(`Eventos respondió con estado ${resp.status}${motivo ? `: ${motivo}` : ''}`);
   }
   return data;
+};
+
+
+// Envio automatico: cada vez que una reservacion con evento se confirma (o se cancela) se manda a
+// Eventos la lista COMPLETA de pasajeros de ese evento. Eventos reemplaza su lista con cada envio,
+// por eso no se manda una reservacion sola: borraria a las demas.
+export const sincronizarEvento = async (idEvento) => {
+  if (!idEvento) return;
+  const reservaciones = await Reservacion.find({
+    'evento.idEvento': String(idEvento),
+    estado: { $in: ['confirmada', 'check_in'] },
+  }).populate('cliente', 'idCliente nombreCompleto').sort({ createdAt: 1 });
+
+  const ids = reservaciones.map((r) => r._id);
+  try {
+    await enviarListaAEventos(armarListaPasajeros(idEvento, reservaciones));
+  } catch (err) {
+    console.warn(`No se pudo enviar la lista del evento ${idEvento} a Eventos:`, err.message);
+    if (ids.length) {
+      await Reservacion.updateMany({ _id: { $in: ids } }, { $set: { sincronizacionEvento: { enviado: false, fecha: new Date(), error: err.message } } });
+    }
+    return;
+  }
+  if (ids.length) {
+    await Reservacion.updateMany({ _id: { $in: ids } }, { $set: { sincronizacionEvento: { enviado: true, fecha: new Date(), error: null } } });
+  }
 };

@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const DIAS_LARGO = ['domingos', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados'];
 
 const clave = (a, m, d) => `${a}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
@@ -16,8 +17,10 @@ const estiloBoton = (extra) => ({
   ...extra,
 });
 
-// Calendario mensual visible. value: AAAA-MM-DD (o vacio). conLugar / agotados: Set de dias AAAA-MM-DD.
-export default function Calendario({ value, onChange, conLugar, agotados, min }) {
+// Calendario mensual visible. value: AAAA-MM-DD (o vacio). conLugar / agotados / reservados: Set de dias AAAA-MM-DD.
+// soloDia: si se indica (0 domingo ... 6 sabado), los demas dias de la semana no se pueden elegir.
+// reservados: dias que ya tomo una reservacion; salen marcados y no se pueden elegir.
+export default function Calendario({ value, onChange, conLugar, agotados, reservados, soloDia, min }) {
   const inicial = value ? new Date(`${value}T12:00:00`) : new Date();
   const [anio, setAnio] = useState(inicial.getFullYear());
   const [mes, setMes] = useState(inicial.getMonth());
@@ -46,11 +49,14 @@ export default function Calendario({ value, onChange, conLugar, agotados, min })
           if (d === null) return <span key={`v${i}`} />;
           const k = clave(anio, mes, d);
           const pasado = min && k < min;
+          const otroDia = soloDia !== undefined && new Date(anio, mes, d).getDay() !== soloDia;
+          const reservado = !pasado && !otroDia && reservados?.has(k);
           const lugar = conLugar?.has(k);
           const sinLugar = agotados?.has(k) && !lugar;
           const elegido = k === value;
           let estilo = {};
-          if (pasado) estilo = { background: '#f3f4f6', color: '#9aa5b1', cursor: 'not-allowed' };
+          if (pasado || otroDia) estilo = { background: '#f3f4f6', color: '#c3cbd3', cursor: 'not-allowed', borderColor: '#eceff2' };
+          else if (reservado) estilo = { background: '#fdecea', color: '#8a2a1f', borderColor: '#c0392b', cursor: 'not-allowed', fontWeight: 700 };
           else if (elegido) estilo = { background: '#1f4e79', color: '#fff', borderColor: '#1f4e79', fontWeight: 700 };
           else if (lugar) estilo = { background: '#e6f4ea', borderColor: '#2e7d32', fontWeight: 700 };
           else if (sinLugar) estilo = { background: '#fdecea', borderColor: '#c0392b' };
@@ -58,12 +64,17 @@ export default function Calendario({ value, onChange, conLugar, agotados, min })
             <button
               type="button"
               key={k}
-              disabled={pasado}
+              disabled={pasado || otroDia || reservado}
               onClick={() => onChange(k)}
-              style={estiloBoton(estilo)}
-              title={lugar ? 'Hay viajes con lugar' : sinLugar ? 'Sin disponibilidad' : 'Sin viajes ese día'}
+              style={estiloBoton({ ...estilo, padding: reservado ? '4px 0' : '8px 0' })}
+              title={
+                otroDia ? 'Solo hay salidas los sábados'
+                  : reservado ? 'Ya está reservada'
+                    : lugar ? 'Hay viajes con lugar' : sinLugar ? 'Sin disponibilidad' : 'Sin viajes ese día'
+              }
             >
               {d}
+              {reservado && <span style={{ display: 'block', fontSize: 9, lineHeight: 1.1 }}>Reservada</span>}
             </button>
           );
         })}
@@ -71,9 +82,10 @@ export default function Calendario({ value, onChange, conLugar, agotados, min })
 
       <div style={{ display: 'flex', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
         <small><span style={{ display: 'inline-block', width: 10, height: 10, background: '#e6f4ea', border: '1px solid #2e7d32' }} /> Con lugar</small>
-        <small><span style={{ display: 'inline-block', width: 10, height: 10, background: '#fdecea', border: '1px solid #c0392b' }} /> Agotado</small>
+        <small><span style={{ display: 'inline-block', width: 10, height: 10, background: '#fdecea', border: '1px solid #c0392b' }} /> {reservados ? 'Reservada' : 'Agotado'}</small>
         <small><span style={{ display: 'inline-block', width: 10, height: 10, background: '#1f4e79' }} /> Elegido</small>
       </div>
+      {soloDia !== undefined && <small style={{ display: 'block', marginTop: 4, color: '#5d7083' }}>Solo hay salidas los {DIAS_LARGO[soloDia]}.</small>}
     </div>
   );
 }

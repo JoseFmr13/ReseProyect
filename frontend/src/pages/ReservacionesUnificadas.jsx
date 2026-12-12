@@ -237,10 +237,13 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
   const nombreTitular = (titular ?? clienteForm.nombreCompleto ?? '').trim();
 
   // Calendario: viajes del dia elegido y proximas fechas con lugar
+  const noDisponible = (v) => v.reservado || agotado(v);
   const viajesMostrados = dia ? viajes.filter((v) => claveDia(v.fechaSalida) === dia) : [];
-  const hayLugarEnElDia = viajesMostrados.some((v) => !agotado(v));
-  const setConLugar = new Set(viajes.filter((v) => !agotado(v)).map((v) => claveDia(v.fechaSalida)));
-  const setAgotados = new Set(viajes.filter((v) => agotado(v)).map((v) => claveDia(v.fechaSalida)));
+  const hayLugarEnElDia = viajesMostrados.some((v) => !noDisponible(v));
+  // Una fecha reservada (ya la tomo otra reservacion) no se puede elegir
+  const setReservados = new Set(viajes.filter((v) => v.reservado).map((v) => claveDia(v.fechaSalida)));
+  const setConLugar = new Set(viajes.filter((v) => !noDisponible(v)).map((v) => claveDia(v.fechaSalida)));
+  const setAgotados = new Set(viajes.filter((v) => agotado(v) && !v.reservado).map((v) => claveDia(v.fechaSalida)));
   const diasConLugar = [...setConLugar].sort().slice(0, 6);
 
   const elegirDia = (nuevo) => {
@@ -512,7 +515,7 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
               <div className="ru-bloque-body">
                 <div>
                   <strong style={{ display: 'block', fontSize: 13, marginBottom: 4 }}>Día de la reservación (fecha de salida)</strong>
-                  <Calendario value={dia} onChange={elegirDia} conLugar={setConLugar} agotados={setAgotados} min={manana} />
+                  <Calendario value={dia} onChange={elegirDia} conLugar={setConLugar} agotados={setAgotados} reservados={setReservados} soloDia={6} min={manana} />
                   {dia && !hayLugarEnElDia && (
                     <div className="ru-alerta error" style={{ marginTop: 8 }}>
                       Sin disponibilidad para el {diaLegible(dia)}.
@@ -548,9 +551,9 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
                       <div
                         key={v._id}
                         className={`ru-viaje-card ${activo ? 'seleccionado' : ''}`}
-                        style={agotado(v) ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+                        style={noDisponible(v) ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
                         onClick={() => {
-                          if (agotado(v)) return;
+                          if (noDisponible(v)) return;
                           setViaje(v);
                           setTipo('');
                           setCabinasSel(['']);
@@ -566,7 +569,8 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
                           <strong>{v.destino}</strong>
                           <div>Salida: {fecha(v.fechaSalida)}</div>
                           <div>Duración: {v.duracionDias} días</div>
-                          {agotado(v) && <div><strong>Sin disponibilidad</strong></div>}
+                          {v.reservado && <div><strong>Ya está reservada</strong></div>}
+                          {!v.reservado && agotado(v) && <div><strong>Sin disponibilidad</strong></div>}
                         </div>
                       </div>
                     );

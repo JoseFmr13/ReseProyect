@@ -4,10 +4,11 @@ import Cliente from '../models/Cliente.js';
 import mongoose from 'mongoose';
 import { enviarPagoAlBanco, enviarReembolsoAlBanco } from '../services/bancoService.js';
 import { aplicarResultadoPago, interpretarEstado } from '../services/pagoService.js';
-import { obtenerCatalogo, validarEventoElegido } from '../services/eventosService.js';
+import { obtenerCatalogo, validarEventoElegido, sincronizarEvento } from '../services/eventosService.js';
+import { viajeSeVende, reglasViaje } from '../config/viajes.js';
 import { obtenerCatalogoTours, validarToursElegidos, importeTours, sincronizarTours } from '../services/toursService.js';
 import { obtenerCatalogoCabinas, validarCabinaElegida } from '../services/cabinasService.js';
-import { idsCabinasOcupadas } from './cabinaController.js';
+import { idsCabinasOcupadas, viajesSinCabinas } from './cabinaController.js';
 import { tarifas } from '../config/tarifas.js';
 
 const populateOpts = [
@@ -24,6 +25,14 @@ export const crearReservacion = async (req, res) => {
 
   const viaje = await Viaje.findById(viajeId);
   if (!viaje) return res.status(404).json({ msg: 'Viaje no encontrado' });
+
+  // Solo se venden los viajes de las reglas (Pacifico Mexicano, salida en sabado) y mientras queden cabinas libres
+  if (!viajeSeVende(viaje)) {
+    return res.status(400).json({ msg: `Solo se venden viajes a ${reglasViaje.destino} con salida en sábado` });
+  }
+  if ((await viajesSinCabinas([viaje])).has(String(viaje._id))) {
+    return res.status(409).json({ msg: 'Esa fecha ya está reservada: no quedan cabinas libres. Elige otro sábado.' });
+  }
 
   const camarote = viaje.camarotes.find((c) => c.tipo === tipoCamarote);
   if (!camarote) return res.status(400).json({ msg: 'Tipo de camarote inválido' });
@@ -317,6 +326,8 @@ export const resolverSolicitud = async (req, res) => {
   await r.save();
   // Tours recupera los lugares de los tours de esta reservacion
   sincronizarTours(r._id, 'cancelar').catch((e) => console.warn('Tours:', e.message));
+  // Eventos recibe la lista de pasajeros del evento sin esta reservacion
+  if (r.evento?.idEvento) sincronizarEvento(r.evento.idEvento).catch((e) => console.warn('Eventos:', e.message));
   res.json(await r.populate(populateOpts));
 };
 

@@ -1,8 +1,8 @@
-// Deja disponibilidad en todos los dias: 3 viajes con lugar por cada dia, desde manana hasta DIAS dias despues.
-//  - Restaura los camarotes consumidos por reservaciones de prueba en todos los viajes futuros.
-//  - Completa hasta 3 viajes por dia (Caribe, Pacifico Mexicano y Alaska) en los dias que tengan menos.
-//  - Opcional para la demostracion del guion: node preparar_demo.js --agotar13
-//    deja el 13 de diciembre de 2026 sin disponibilidad (sin esa opcion el 13 tambien tiene lugar).
+// Deja listos los viajes que se venden: Pacifico Mexicano, con salida solo los sabados.
+//  - Crea los sabados que falten, desde el proximo sabado hasta SEMANAS semanas adelante.
+//  - Restaura los camarotes consumidos en los sabados que todavia no tienen reservacion.
+//  - No borra nada: los viajes de otros destinos o de otros dias siguen en la base, pero la
+//    aplicacion ya no los muestra ni permite reservarlos (reglas en config/viajes.js).
 // Se puede correr varias veces. Uso (desde la carpeta backend): node preparar_demo.js
 import dns from 'dns';
 dns.setServers(['8.8.8.8', '8.8.4.4']);
@@ -10,9 +10,10 @@ import 'dotenv/config';
 import mongoose from 'mongoose';
 import conectarDB from './config/db.js';
 import Viaje from './models/Viaje.js';
+import Reservacion from './models/Reservacion.js';
+import { reglasViaje, viajeSeVende, ESTADOS_QUE_OCUPAN_FECHA } from './config/viajes.js';
 
-const DIAS = 60; // cuantos dias hacia adelante tendran viaje
-const agotar13 = process.argv.includes('--agotar13');
+const SEMANAS = 26; // cuantos sabados hacia adelante tendran viaje
 
 await conectarDB();
 
@@ -22,29 +23,31 @@ const claveDia = (f) => {
 };
 
 const DISPONIBLES_BASE = { interior: 20, exterior: 15, balcon: 10, suite: 5 };
+const MULT = 0.7; // precio del Pacifico Mexicano respecto al Caribe
+const DURACION = 5;
 
-const camarotes = (mult = 1) => [
-  { tipo: 'interior', precioPorPersona: 12000 * mult, capacidadPersonas: 4, disponibles: DISPONIBLES_BASE.interior },
-  { tipo: 'exterior', precioPorPersona: 16000 * mult, capacidadPersonas: 4, disponibles: DISPONIBLES_BASE.exterior },
-  { tipo: 'balcon',   precioPorPersona: 22000 * mult, capacidadPersonas: 3, disponibles: DISPONIBLES_BASE.balcon },
-  { tipo: 'suite',    precioPorPersona: 40000 * mult, capacidadPersonas: 2, disponibles: DISPONIBLES_BASE.suite },
-];
-
-const VIAJES_POR_DIA = 3;
-const ofertas = [
-  { destino: 'Caribe', mult: 1, dias: 7 },
-  { destino: 'Pacífico Mexicano', mult: 0.7, dias: 5 },
-  { destino: 'Alaska', mult: 1.4, dias: 10 },
+const camarotes = () => [
+  { tipo: 'interior', precioPorPersona: 12000 * MULT, capacidadPersonas: 4, disponibles: DISPONIBLES_BASE.interior },
+  { tipo: 'exterior', precioPorPersona: 16000 * MULT, capacidadPersonas: 4, disponibles: DISPONIBLES_BASE.exterior },
+  { tipo: 'balcon',   precioPorPersona: 22000 * MULT, capacidadPersonas: 3, disponibles: DISPONIBLES_BASE.balcon },
+  { tipo: 'suite',    precioPorPersona: 40000 * MULT, capacidadPersonas: 2, disponibles: DISPONIBLES_BASE.suite },
 ];
 
 const ahora = new Date();
-const todos = await Viaje.find();
-const futuros = todos.filter((v) => new Date(v.fechaSalida) >= ahora);
-console.log(`Viajes en la base: ${todos.length} (futuros: ${futuros.length}, pasados: ${todos.length - futuros.length})`);
+const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
+const futuros = (await Viaje.find()).filter((v) => new Date(v.fechaSalida) >= inicioHoy);
+const validos = futuros.filter(viajeSeVende);
+console.log(`Viajes futuros: ${futuros.length}; los que se venden (${reglasViaje.destino}, sabado): ${validos.length}`);
 
-// 1) Restaurar camarotes consumidos en los viajes futuros que ya existen
+// Fechas que ya tiene una reservacion activa: no se tocan
+const ocupados = new Set(
+  (await Reservacion.distinct('viaje', { estado: { $in: ESTADOS_QUE_OCUPAN_FECHA } })).map(String)
+);
+
+// 1) Restaurar camarotes en los sabados sin reservacion
 let restaurados = 0;
-for (const v of futuros) {
+for (const v of validos) {
+  if (ocupados.has(String(v._id))) continue;
   let cambio = false;
   v.camarotes.forEach((c) => {
     const base = DISPONIBLES_BASE[c.tipo] ?? 5;
@@ -58,52 +61,23 @@ for (const v of futuros) {
     restaurados += 1;
   }
 }
-console.log(`Viajes con disponibilidad restaurada: ${restaurados}`);
+console.log(`Sabados con disponibilidad restaurada: ${restaurados}`);
 
-// 2) Completar hasta 3 viajes con lugar en cada dia
-const porDia = new Map();
-for (const v of futuros) {
-  const k = claveDia(v.fechaSalida);
-  porDia.set(k, [...(porDia.get(k) || []), v.destino]);
-}
+// 2) Crear los sabados que falten
+const existentes = new Set(validos.map((v) => claveDia(v.fechaSalida)));
 let creados = 0;
-for (let i = 1; i <= DIAS; i += 1) {
-  const fecha = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() + i, 12, 0, 0);
-  const clave = claveDia(fecha);
-  const destinosDelDia = porDia.get(clave) || [];
-  let faltan = VIAJES_POR_DIA - destinosDelDia.length;
-  for (const o of ofertas) {
-    if (faltan <= 0) break;
-    if (destinosDelDia.includes(o.destino)) continue;
-    await Viaje.create({
-      destino: o.destino,
-      fechaSalida: fecha,
-      duracionDias: o.dias,
-      camarotes: camarotes(o.mult),
-    });
-    destinosDelDia.push(o.destino);
-    faltan -= 1;
-    creados += 1;
-  }
+const primero = new Date(inicioHoy);
+primero.setDate(primero.getDate() + ((reglasViaje.diaSalida - primero.getDay() + 7) % 7 || 7)); // proximo sabado (nunca hoy)
+for (let i = 0; i < SEMANAS; i += 1) {
+  const f = new Date(primero.getFullYear(), primero.getMonth(), primero.getDate() + i * 7, 12, 0, 0);
+  if (existentes.has(claveDia(f))) continue;
+  await Viaje.create({ destino: reglasViaje.destino, fechaSalida: f, duracionDias: DURACION, camarotes: camarotes() });
+  creados += 1;
 }
-console.log(`Viajes creados: ${creados}`);
+console.log(`Sabados creados: ${creados}`);
 
-// 3) Opcional: 13 de diciembre agotado para el guion de la demostracion
-if (agotar13) {
-  const del13 = (await Viaje.find()).filter((v) => claveDia(v.fechaSalida) === '2026-12-13');
-  for (const v of del13) {
-    v.camarotes.forEach((c) => { c.disponibles = 0; });
-    await v.save();
-  }
-  console.log(`13/12/2026 sin disponibilidad (${del13.length} viaje(s))`);
-} else {
-  console.log('Todos los dias tienen 3 viajes con lugar (usa --agotar13 para la demostracion del guion)');
-}
-
-// Resultado
-const final = (await Viaje.find().sort({ fechaSalida: 1 })).filter((v) => new Date(v.fechaSalida) >= new Date());
-const sinLugar = final.filter((v) => v.camarotes.every((c) => c.disponibles === 0)).length;
-console.log(`Viajes futuros: ${final.length}, sin lugar: ${sinLugar}`);
+const final = (await Viaje.find().sort({ fechaSalida: 1 })).filter((v) => new Date(v.fechaSalida) >= inicioHoy && viajeSeVende(v));
+console.log(`Sabados disponibles para vender: ${final.length} (reservados: ${final.filter((v) => ocupados.has(String(v._id))).length})`);
 console.log(`Del ${claveDia(final[0].fechaSalida)} al ${claveDia(final[final.length - 1].fechaSalida)}`);
 
 await mongoose.disconnect();

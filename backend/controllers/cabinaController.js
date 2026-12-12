@@ -15,6 +15,40 @@ export const idsCabinasOcupadas = async (viajeId) => {
   return [...new Set([...principales, ...adicionales].filter(Boolean))];
 };
 
+// Viajes (de la lista dada) que ya no tienen ninguna cabina libre: todas las cabinas reservables
+// del catalogo de Cabinas estan ocupadas por reservaciones de ese viaje.
+// Si Cabinas no responde o no publica cabinas reservables, no se marca ninguno como lleno.
+export const viajesSinCabinas = async (viajes) => {
+  if (viajes.length === 0) return new Set();
+  let reservables;
+  try {
+    reservables = soloReservables(await obtenerCatalogoCabinas());
+  } catch {
+    return new Set();
+  }
+  if (reservables.length === 0) return new Set();
+
+  const reservaciones = await Reservacion.find({
+    viaje: { $in: viajes.map((v) => v._id) },
+    estado: { $in: ESTADOS_QUE_OCUPAN },
+  }).select('viaje idCabina cabinas.idCabina').lean();
+
+  const ocupadasPorViaje = new Map();
+  for (const r of reservaciones) {
+    const set = ocupadasPorViaje.get(String(r.viaje)) || new Set();
+    if (r.idCabina) set.add(r.idCabina);
+    (r.cabinas || []).forEach((c) => c.idCabina && set.add(c.idCabina));
+    ocupadasPorViaje.set(String(r.viaje), set);
+  }
+
+  const llenos = new Set();
+  for (const v of viajes) {
+    const ocupadas = ocupadasPorViaje.get(String(v._id));
+    if (ocupadas && reservables.every((c) => ocupadas.has(c.idCabina))) llenos.add(String(v._id));
+  }
+  return llenos;
+};
+
 // GET /api/cabinas/catalogo?viajeId=...
 // Cabinas que el equipo de Cabinas marca como reservables, sin las que ya estan ocupadas en ese viaje.
 export const catalogo = async (req, res) => {
