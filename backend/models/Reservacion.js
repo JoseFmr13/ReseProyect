@@ -69,6 +69,21 @@ const reservacionSchema = new mongoose.Schema({
     fecha: Date,
     error: String,
   },
+  // Apartados hechos en Cabinas (uno por cabina) al crear la reservacion; despues del pago se les
+  // confirma el resultado (APROBADO / RECHAZADO). Si no llega en 15 minutos, Cabinas vence el apartado.
+  apartadosCabinas: [{
+    _id: false,
+    idCabina: String,
+    numeroCabina: String,
+    apartadoId: String, // id que devuelve Cabinas al apartar
+    resultado: String,  // APROBADO | RECHAZADO una vez que Cabinas ya lo recibio
+    error: String,
+  }],
+  sincronizacionCabinas: {
+    enviado: { type: Boolean, default: false }, // true cuando todos los apartados ya tienen resultado
+    fecha: Date,
+    error: String,
+  },
   // Ultimo envio de la lista de pasajeros del evento a Eventos (automatico al confirmar o cancelar)
   sincronizacionEvento: {
     enviado: Boolean,

@@ -6,8 +6,9 @@ import { enviarPagoAlBanco, enviarReembolsoAlBanco } from '../services/bancoServ
 import { aplicarResultadoPago, interpretarEstado } from '../services/pagoService.js';
 import { obtenerCatalogo, validarEventoElegido, sincronizarEvento } from '../services/eventosService.js';
 import { viajeSeVende, reglasViaje } from '../config/viajes.js';
+import { enSegundoPlano } from '../services/segundoPlano.js';
 import { obtenerCatalogoTours, validarToursElegidos, importeTours, sincronizarTours } from '../services/toursService.js';
-import { obtenerCatalogoCabinas, validarCabinaElegida } from '../services/cabinasService.js';
+import { obtenerCatalogoCabinas, validarCabinaElegida, apartarCabinas, liberarApartados } from '../services/cabinasService.js';
 import { idsCabinasOcupadas, viajesSinCabinas } from './cabinaController.js';
 import { tarifas } from '../config/tarifas.js';
 
@@ -127,35 +128,58 @@ export const crearReservacion = async (req, res) => {
     + (eventoElegido ? eventoElegido.precio * eventoElegido.numPersonas : 0)
     + importeTours(toursElegidos);
 
+  const folio = `RES-${Date.now().toString(36).toUpperCase()}`;
+
+  // Aparta en Cabinas cada cabina elegida para los días del viaje. Si Cabinas dice que alguna no está
+  // disponible (o no responde), la reservación no se crea y se liberan las que ya se habían apartado.
+  let apartados = [];
+  if (cabinasElegidas.length > 0) {
+    const resultadoApartado = await apartarCabinas({ cabinas: cabinasElegidas, viaje, folio });
+    if (resultadoApartado.error) return res.status(resultadoApartado.status).json({ msg: resultadoApartado.error });
+    apartados = resultadoApartado.apartados;
+  }
+
   // Reserva el camarote de forma atómica (evita sobreventa) mientras el banco responde
   const upd = await Viaje.updateOne(
     { _id: viajeId, camarotes: { $elemMatch: { tipo: tipoCamarote, disponibles: { $gte: 1 } } } },
     { $inc: { 'camarotes.$.disponibles': -1 } }
   );
-  if (upd.modifiedCount === 0) return res.status(409).json({ msg: 'Ya no hay camarotes disponibles de ese tipo' });
+  if (upd.modifiedCount === 0) {
+    await liberarApartados(apartados);
+    return res.status(409).json({ msg: 'Ya no hay camarotes disponibles de ese tipo' });
+  }
 
-  const reservacion = await Reservacion.create({
-    folio: `RES-${Date.now().toString(36).toUpperCase()}`,
-    cliente: clienteId,
-    viaje: viajeId,
-    tipoCamarote,
-    idCabina: cabinasElegidas[0]?.idCabina ?? null,
-    numeroCabina: cabinasElegidas[0]?.numeroCabina ?? null,
-    cabinas: cabinasElegidas.map((c) => ({ idCabina: c.idCabina, numeroCabina: c.numeroCabina, capacidad: c.capacidad })),
-    numeroPasajeros,
-    importe,
-    evento: eventoElegido ?? undefined,
-    tours: toursElegidos,
-    estado: 'pendiente_pago',
-    pago: {
-      metodo: pago.metodo || 'tarjeta',
-      ultimos4: numero.slice(-4),     // nunca guardamos la tarjeta completa
-      titular,                        // nombre del titular de la cuenta, para el ticket
-      estado: 'pendiente',
-      referencia: `PAY-${Date.now()}`,
-    },
-    creadaPor: req.usuario.id,
-  });
+  let reservacion;
+  try {
+    reservacion = await Reservacion.create({
+      folio,
+      cliente: clienteId,
+      viaje: viajeId,
+      tipoCamarote,
+      idCabina: cabinasElegidas[0]?.idCabina ?? null,
+      numeroCabina: cabinasElegidas[0]?.numeroCabina ?? null,
+      cabinas: cabinasElegidas.map((c) => ({ idCabina: c.idCabina, numeroCabina: c.numeroCabina, capacidad: c.capacidad })),
+      apartadosCabinas: apartados,
+      numeroPasajeros,
+      importe,
+      evento: eventoElegido ?? undefined,
+      tours: toursElegidos,
+      estado: 'pendiente_pago',
+      pago: {
+        metodo: pago.metodo || 'tarjeta',
+        ultimos4: numero.slice(-4),     // nunca guardamos la tarjeta completa
+        titular,                        // nombre del titular de la cuenta, para el ticket
+        estado: 'pendiente',
+        referencia: `PAY-${Date.now()}`,
+      },
+      creadaPor: req.usuario.id,
+    });
+  } catch (err) {
+    // No se pudo guardar: se devuelve el camarote y se liberan los apartados de Cabinas
+    await Viaje.updateOne({ _id: viajeId, 'camarotes.tipo': tipoCamarote }, { $inc: { 'camarotes.$.disponibles': 1 } });
+    await liberarApartados(apartados);
+    throw err;
+  }
 
   // 1) Cobro con el banco
   let respuesta;
@@ -324,10 +348,12 @@ export const resolverSolicitud = async (req, res) => {
     { $inc: { 'camarotes.$.disponibles': 1 } }
   );
   await r.save();
-  // Tours recupera los lugares de los tours de esta reservacion
-  sincronizarTours(r._id, 'cancelar').catch((e) => console.warn('Tours:', e.message));
-  // Eventos recibe la lista de pasajeros del evento sin esta reservacion
-  if (r.evento?.idEvento) sincronizarEvento(r.evento.idEvento).catch((e) => console.warn('Eventos:', e.message));
+  await enSegundoPlano(
+    // Tours recupera los lugares de los tours de esta reservacion
+    sincronizarTours(r._id, 'cancelar').catch((e) => console.warn('Tours:', e.message)),
+    // Eventos recibe la lista de pasajeros del evento sin esta reservacion
+    r.evento?.idEvento ? sincronizarEvento(r.evento.idEvento).catch((e) => console.warn('Eventos:', e.message)) : null
+  );
   res.json(await r.populate(populateOpts));
 };
 

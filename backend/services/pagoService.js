@@ -3,6 +3,8 @@ import Viaje from '../models/Viaje.js';
 import { enviarReservacionACheckin } from './checkinService.js';
 import { sincronizarTours } from './toursService.js';
 import { sincronizarEvento } from './eventosService.js';
+import { notificarPagoCabinas } from './cabinasService.js';
+import { enSegundoPlano } from './segundoPlano.js';
 
 // Traduce el estado que manda el banco a 'confirmado' | 'rechazado' | 'desconocido'.
 // Primero se revisan los negativos, para que "NO CONFIRMADO" no se tome como confirmado.
@@ -36,11 +38,15 @@ export const aplicarResultadoPago = async (reservacionId, resultado, datos = {})
     );
     // Solo con el pago confirmado se contacta a Check In (sin esperar su respuesta)
     if (r) {
-      enviarReservacionACheckin(r._id).catch((e) => console.warn('Check In:', e.message));
-      // Tours descuenta de su disponibilidad los lugares de los tours de esta reservacion
-      sincronizarTours(r._id, 'reservar').catch((e) => console.warn('Tours:', e.message));
-      // Eventos recibe la lista de pasajeros actualizada del evento de esta reservacion
-      if (r.evento?.idEvento) sincronizarEvento(r.evento.idEvento).catch((e) => console.warn('Eventos:', e.message));
+      await enSegundoPlano(
+        enviarReservacionACheckin(r._id).catch((e) => console.warn('Check In:', e.message)),
+        // Tours descuenta de su disponibilidad los lugares de los tours de esta reservacion
+        sincronizarTours(r._id, 'reservar').catch((e) => console.warn('Tours:', e.message)),
+        // Cabinas confirma el pago de los apartados hechos al crear la reservacion
+        notificarPagoCabinas(r._id, 'APROBADO').catch((e) => console.warn('Cabinas:', e.message)),
+        // Eventos recibe la lista de pasajeros actualizada del evento de esta reservacion
+        r.evento?.idEvento ? sincronizarEvento(r.evento.idEvento).catch((e) => console.warn('Eventos:', e.message)) : null
+      );
     }
     return r;
   }
@@ -56,6 +62,8 @@ export const aplicarResultadoPago = async (reservacionId, resultado, datos = {})
       { _id: r.viaje, 'camarotes.tipo': r.tipoCamarote },
       { $inc: { 'camarotes.$.disponibles': 1 } }
     );
+    // Cabinas libera los apartados (pago RECHAZADO)
+    await enSegundoPlano(notificarPagoCabinas(r._id, 'RECHAZADO').catch((e) => console.warn('Cabinas:', e.message)));
   }
   return r;
 };

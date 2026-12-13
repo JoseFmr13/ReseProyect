@@ -65,29 +65,34 @@ export const armarListaPasajerosTour = (reservaciones, incluirTours = false) =>
   }));
 
 // ---------------------------------------------------------------------------------------------
-// Aviso a Tours de los lugares vendidos, para que ellos descuenten su disponibilidad.
-//   - Al confirmarse el pago se manda un aviso por cada tour de la reservacion (Accion: RESERVAR).
-//   - Si la reservacion se cancela o se reembolsa, se avisa para que devuelvan los lugares (Accion: CANCELAR).
-// La direccion es tours.reservacionesUrl; si esta vacia se usa la misma catalogoUrl (config/tours.js).
+// Aviso a Tours de los lugares vendidos. Se manda solo, al confirmarse el pago de la reservacion,
+// una vez por cada tour de la reservacion (POST a tours.reservacionesUrl, en config/tours.js).
 // Los nombres de los campos del aviso se arman en datosAvisoTour: si Tours pide otros, se cambian ahi.
+// Si la direccion todavia no esta configurada, el error queda guardado en la reservacion y el aviso se
+// manda despues con: node reenviar_tours.js
 // ---------------------------------------------------------------------------------------------
 
 const causaDeRed = (err) => err.cause?.code || err.cause?.message || err.name;
 
-export const datosAvisoTour = (r, t, accion) => ({
-  Accion: accion, // RESERVAR | CANCELAR
-  Id_tour: t.idTour,
-  Nombre_tour: t.nombre,
-  Fecha: t.fecha ?? null,
-  Num_personas: t.numPersonas,
-  Folio_reservacion: r.folio,
-  Id_cliente: r.cliente?.idCliente || String(r.cliente?._id ?? ''),
-  Nombre_completo: r.cliente?.nombreCompleto ?? '',
+// Fecha del tour como AAAA-MM-DD (el catalogo puede traerla con hora)
+const soloDia = (f) => (/^\d{4}-\d{2}-\d{2}/.test(String(f ?? '')) ? String(f).slice(0, 10) : (f ?? null));
+
+// Aviso de un tour de la reservacion. Todos los pasajeros del tour se mandan como adultos (aun no se
+// registran menores). noCabina lleva el tipo de camarote de la reservacion.
+export const datosAvisoTour = (r, t) => ({
+  idTour: t.idTour,
+  nombreCompleto: r.cliente?.nombreCompleto ?? '',
+  noCabina: r.tipoCamarote,
+  correoContacto: r.cliente?.email ?? '',
+  telefono: r.cliente?.telefono ?? '',
+  fechaTour: soloDia(t.fecha),
+  cantAdultos: t.numPersonas,
+  cantMenores: 0,
 });
 
 const enviarAvisoATours = async (datos) => {
-  const url = tours.reservacionesUrl || tours.catalogoUrl;
-  if (!url) throw new Error('la dirección de Tours todavía no está configurada');
+  const url = tours.reservacionesUrl;
+  if (!url) throw new Error('la dirección de Tours para avisar las reservaciones (reservacionesUrl) todavía no está configurada');
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
   if (tours.apiKey) headers.Authorization = `Bearer ${tours.apiKey}`;
   let resp;
@@ -99,12 +104,13 @@ const enviarAvisoATours = async (datos) => {
   if (!resp.ok) throw new Error(`Tours respondió con estado ${resp.status}`);
 };
 
-// accion: 'reservar' | 'cancelar'. Lleva la cuenta por tour para no descontar dos veces ni devolver
-// lugares que nunca se descontaron; si un tour falla, se puede repetir y solo reintenta los pendientes.
+// Lleva la cuenta por tour para no avisar dos veces; si un tour falla, se puede repetir y solo
+// reintenta los pendientes. Con accion 'cancelar' no hace nada: con el formato nuevo el aviso no trae
+// una accion y Tours todavia no indico como recibir las cancelaciones.
 export const sincronizarTours = async (reservacionId, accion = 'reservar') => {
+  if (accion === 'cancelar') return;
   const r = await Reservacion.findById(reservacionId).populate('cliente');
   if (!r || !r.tours?.length) return;
-  const cancelar = accion === 'cancelar';
 
   const estados = new Map(
     (r.sincronizacionTours?.tours || []).map((t) => [t.idTour, { idTour: t.idTour, enviado: !!t.enviado, liberado: !!t.liberado }])
@@ -114,13 +120,12 @@ export const sincronizarTours = async (reservacionId, accion = 'reservar') => {
   for (const t of r.tours) {
     const est = estados.get(t.idTour) || { idTour: t.idTour, enviado: false, liberado: false };
     estados.set(t.idTour, est);
-    if (cancelar ? !est.enviado || est.liberado : est.enviado) continue;
+    if (est.enviado) continue;
     try {
-      await enviarAvisoATours(datosAvisoTour(r, t, cancelar ? 'CANCELAR' : 'RESERVAR'));
-      if (cancelar) est.liberado = true;
-      else est.enviado = true;
+      await enviarAvisoATours(datosAvisoTour(r, t));
+      est.enviado = true;
     } catch (err) {
-      console.warn(`No se pudo avisar a Tours (${accion}) de ${r.folio}, tour ${t.nombre}:`, err.message);
+      console.warn(`No se pudo avisar a Tours de ${r.folio}, tour ${t.nombre}:`, err.message);
       errores.push(`${t.nombre}: ${err.message}`);
     }
   }
