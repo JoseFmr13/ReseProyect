@@ -1,5 +1,4 @@
 import dns from 'dns';
-dns.setServers(['8.8.8.8', '8.8.4.4']);
 import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -17,12 +16,30 @@ import consultaRoutes from './routes/consultaRoutes.js';
 import tourRoutes from './routes/tourRoutes.js';
 import cabinaRoutes from './routes/cabinaRoutes.js';
 
+// DNS de Google solo en la computadora local (algunas redes no resuelven bien la direccion de Atlas).
+// En Vercel se usan los de la plataforma.
+if (!process.env.VERCEL) dns.setServers(['8.8.8.8', '8.8.4.4']);
+
 dotenv.config();
 conectarDB();
 
 const app = express();
-app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:5173' }));
+
+// FRONTEND_URL puede traer varias direcciones separadas por coma (la local y la de Vercel).
+// Se quita la diagonal final por si se pega con ella. Los otros equipos llaman desde su servidor,
+// asi que CORS solo afecta a la pantalla de React.
+const origenesPermitidos = (process.env.FRONTEND_URL || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+app.use(cors({ origin: origenesPermitidos }));
 app.use(express.json());
+
+// En Vercel cada peticion se asegura de tener la base de datos conectada antes de seguir
+app.use(async (req, res, next) => {
+  if (process.env.VERCEL) await conectarDB();
+  next();
+});
 
 app.get('/', (req, res) => res.send('API Reservaciones - Crucero'));
 app.use('/api/auth', authRoutes);
@@ -47,6 +64,11 @@ app.use((err, req, res, next) => {
   res.status(status).json({ msg: err.message });
 });
 
-const PORT = process.env.PORT || 4000;
-// 0.0.0.0 permite que otras computadoras de la red lleguen a la API
-app.listen(PORT, '0.0.0.0', () => console.log(`Servidor funcionando en el puerto ${PORT}`));
+// En Vercel no se abre un puerto: la plataforma recibe la app exportada y la ejecuta por cada peticion
+if (!process.env.VERCEL) {
+  const PORT = process.env.PORT || 4000;
+  // 0.0.0.0 permite que otras computadoras de la red lleguen a la API
+  app.listen(PORT, '0.0.0.0', () => console.log(`Servidor funcionando en el puerto ${PORT}`));
+}
+
+export default app;
