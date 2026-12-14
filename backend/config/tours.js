@@ -1,5 +1,5 @@
 // URL de la API de tours para nosotros poder consumirla
-const url = 'https://geology-acc-reduce-township.trycloudflare.com';
+const url = 'https://constraint-radius-tent-screw.trycloudflare.com';
 
 export const tours = {
 
