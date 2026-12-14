@@ -1,6 +1,12 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import api from '../services/api';
 import { moneda, errorMsg } from '../utils/format';
+import Paginacion, { POR_PAGINA, totalPaginas } from '../components/Paginacion';
+import { inicioDia, finDia, sinVacios, filtrosActivos, rangoInvalido } from '../utils/filtros';
+
+const FILTROS_INICIALES = {
+  q: '', estado: '', devolucion: '', compensacion: '', envio: '', orden: 'recientes', desde: '', hasta: '',
+};
 
 const ETIQUETA = { RECIBIDO: 'Recibido', EN_ATENCION: 'En atención', ATENDIDO: 'Atendido' };
 
@@ -10,22 +16,80 @@ const fechaHora = (valor) => (valor ? new Date(valor).toLocaleString('es-MX') : 
 // el monto de devolucion de una reservacion del cliente. Quejas lo ve al consultar sus tickets.
 export default function TicketsQuejas() {
   const [tickets, setTickets] = useState([]);
-  const [filtro, setFiltro] = useState('');
+  const [filtros, setFiltros] = useState(FILTROS_INICIALES);
+  const [pagina, setPagina] = useState(1);
   const [abierto, setAbierto] = useState(null); // No_Ticket_Seguimiento del ticket que se esta respondiendo
   const [form, setForm] = useState({ estado: 'RECIBIDO', folio: '', monto: '', respuesta: '', compensacion: false });
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState(null); // { ok, texto }
 
-  const cargar = async () => {
+  const cambiar = (campo, valor) => setFiltros((f) => ({ ...f, [campo]: valor }));
+  const activos = filtrosActivos(filtros, FILTROS_INICIALES);
+
+  // Para ignorar respuestas viejas si llegan despues de una consulta mas reciente
+  const consulta = useRef(0);
+  const primeraVez = useRef(true);
+
+  const cargar = async (f = filtros) => {
+    const numero = ++consulta.current;
+    const params = sinVacios({
+      q: f.q.trim(),
+      estado: f.estado,
+      devolucion: f.devolucion,
+      compensacion: f.compensacion,
+      envio: f.envio,
+      orden: f.orden === 'recientes' ? '' : f.orden,
+      desde: inicioDia(f.desde),
+      hasta: finDia(f.hasta),
+    });
     try {
-      const { data } = await api.get('/tickets', { params: filtro ? { estado: filtro } : {} });
+      const { data } = await api.get('/tickets', { params });
+      if (numero !== consulta.current) return;
       setTickets(data);
     } catch (err) {
+      if (numero !== consulta.current) return;
       setAviso({ ok: false, texto: errorMsg(err) });
     }
   };
 
-  useEffect(() => { cargar(); }, [filtro]);
+  // Al buscar o limpiar se vuelve a la primera pagina
+  const buscar = () => {
+    setPagina(1);
+    cargar();
+  };
+
+  const limpiar = () => {
+    setFiltros(FILTROS_INICIALES);
+    setPagina(1);
+    cargar(FILTROS_INICIALES);
+  };
+
+  // Los filtros de lista y fecha se aplican al elegirlos; el texto, con el boton Buscar o la tecla Enter
+  useEffect(() => {
+    setPagina(1);
+    cargar();
+  }, [filtros.estado, filtros.devolucion, filtros.compensacion, filtros.envio, filtros.orden, filtros.desde, filtros.hasta]);
+
+  // El texto de busqueda se aplica solo, medio segundo despues de dejar de escribir
+  useEffect(() => {
+    if (primeraVez.current) {
+      primeraVez.current = false;
+      return undefined;
+    }
+    const espera = setTimeout(() => {
+      setPagina(1);
+      cargar();
+    }, 500);
+    return () => clearTimeout(espera);
+  }, [filtros.q]);
+
+  // Si al actualizar la lista ya no existe la pagina actual, se retrocede
+  useEffect(() => {
+    const ultima = totalPaginas(tickets.length);
+    if (pagina > ultima) setPagina(ultima);
+  }, [tickets, pagina]);
+
+  const visibles = tickets.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
 
   const abrir = (t) => {
     setAviso(null);
@@ -81,30 +145,85 @@ export default function TicketsQuejas() {
         de la reservación.
       </small>
 
-      <div className="fila">
-        <div>
+      <div className="adm-filtros-grid">
+        <div className="adm-campo adm-campo-ancho">
+          <label>Buscar</label>
+          <input
+            value={filtros.q}
+            onChange={(e) => cambiar('q', e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && buscar()}
+            placeholder="Ticket, cliente, ID o texto de la situación"
+          />
+        </div>
+        <div className="adm-campo">
           <label>Estado</label>
-          <select value={filtro} onChange={(e) => setFiltro(e.target.value)}>
+          <select value={filtros.estado} onChange={(e) => cambiar('estado', e.target.value)}>
             <option value="">Todos</option>
             <option value="RECIBIDO">Recibido</option>
             <option value="EN_ATENCION">En atención</option>
             <option value="ATENDIDO">Atendido</option>
           </select>
         </div>
-        <button onClick={cargar}>Actualizar</button>
+        <div className="adm-campo">
+          <label>Devolución</label>
+          <select value={filtros.devolucion} onChange={(e) => cambiar('devolucion', e.target.value)}>
+            <option value="">Todos</option>
+            <option value="si">Con reservación de devolución</option>
+            <option value="no">Sin devolución</option>
+          </select>
+        </div>
+        <div className="adm-campo">
+          <label>Compensación</label>
+          <select value={filtros.compensacion} onChange={(e) => cambiar('compensacion', e.target.value)}>
+            <option value="">Todos</option>
+            <option value="si">Realizada</option>
+            <option value="no">No realizada</option>
+          </select>
+        </div>
+        <div className="adm-campo">
+          <label>Envío a Quejas</label>
+          <select value={filtros.envio} onChange={(e) => cambiar('envio', e.target.value)}>
+            <option value="">Todos</option>
+            <option value="enviado">Enviados</option>
+            <option value="pendiente">Atendidos pendientes de enviar</option>
+          </select>
+        </div>
+        <div className="adm-campo">
+          <label>Recibido desde</label>
+          <input type="date" value={filtros.desde} onChange={(e) => cambiar('desde', e.target.value)} />
+        </div>
+        <div className="adm-campo">
+          <label>Recibido hasta</label>
+          <input type="date" value={filtros.hasta} onChange={(e) => cambiar('hasta', e.target.value)} />
+        </div>
+        <div className="adm-campo">
+          <label>Ordenar por</label>
+          <select value={filtros.orden} onChange={(e) => cambiar('orden', e.target.value)}>
+            <option value="recientes">Más recientes primero</option>
+            <option value="antiguas">Más antiguos primero</option>
+          </select>
+        </div>
+      </div>
+      {rangoInvalido(filtros.desde, filtros.hasta) && (
+        <p className="error">La fecha "desde" es posterior a la fecha "hasta": no habrá resultados.</p>
+      )}
+      <div className="fila adm-filtros-botones" style={{ alignItems: 'center' }}>
+        <button onClick={buscar}>Buscar</button>
+        <button className="btn-sec" onClick={limpiar} disabled={activos === 0}>Limpiar filtros</button>
+        <small>{activos === 0 ? 'Sin filtros: se muestran los tickets más recientes.' : `Filtros activos: ${activos}`}</small>
       </div>
 
       {aviso && <p className={aviso.ok ? 'exito' : 'error'}>{aviso.texto}</p>}
 
       {tickets.length === 0 ? (
-        <p>No hay tickets{filtro ? ' con ese estado' : ' por ahora'}.</p>
+        <p>No hay tickets{activos > 0 ? ' con esos filtros' : ' por ahora'}.</p>
       ) : (
         <table>
           <thead>
             <tr><th>Ticket</th><th>Cliente</th><th>Situación</th><th>Estado</th><th>Respuesta</th><th>Acciones</th></tr>
           </thead>
           <tbody>
-            {tickets.map((t) => {
+            {visibles.map((t) => {
               const seleccionada = t.reservaciones.find((r) => r.folio === form.folio);
               return (
                 <Fragment key={t.No_Ticket_Seguimiento}>
@@ -210,6 +329,7 @@ export default function TicketsQuejas() {
           </tbody>
         </table>
       )}
+      <Paginacion pagina={pagina} total={tickets.length} onCambiar={setPagina} />
     </div>
   );
 }

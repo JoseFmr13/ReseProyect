@@ -11,6 +11,7 @@ import { obtenerCatalogoTours, validarToursElegidos, importeTours, sincronizarTo
 import { obtenerCatalogoCabinas, validarCabinaElegida, apartarCabinas, liberarApartados } from '../services/cabinasService.js';
 import { idsCabinasOcupadas, viajesSinCabinas } from './cabinaController.js';
 import { tarifas } from '../config/tarifas.js';
+import { armarFiltroReservaciones, regexSeguro, rangoFechas } from '../utils/filtros.js';
 
 const populateOpts = [
   { path: 'cliente', select: 'nombreCompleto identificacion email telefono' },
@@ -223,13 +224,33 @@ export const crearReservacion = async (req, res) => {
   res.status(202).json(pendiente);
 };
 
+// Filtros (todos opcionales, se pueden combinar):
+//   q                         folio, nombre o identificacion del cliente
+//   estado                    pendiente_pago | confirmada | check_in | cancelada | pago_rechazado
+//   pago                      pendiente | aprobado | rechazado | reembolsado
+//   solicitud                 pendiente | aprobada | rechazada | ninguna
+//   incluye                   tours | evento | sin
+//   salidaDesde, salidaHasta  fecha de salida del viaje (ISO)
+//   creadaDesde, creadaHasta  fecha en que se hizo la reservacion (ISO)
+//   orden                     recientes | antiguas | importe_desc | importe_asc
+// Devuelve hasta 300 reservaciones.
 export const listarReservaciones = async (req, res) => {
-  const { q, estado, solicitud } = req.query;
-  const filtro = {};
-  if (q) filtro.folio = new RegExp(q, 'i');
-  if (estado) filtro.estado = estado;
-  if (solicitud) filtro['solicitud.estado'] = solicitud; // ej. ?solicitud=pendiente
-  res.json(await Reservacion.find(filtro).populate(populateOpts).sort({ createdAt: -1 }).limit(100));
+  const { q, salidaDesde, salidaHasta } = req.query;
+  const ids = {};
+
+  if (q && String(q).trim()) {
+    const re = regexSeguro(q);
+    const clientes = await Cliente.find({ $or: [{ nombreCompleto: re }, { identificacion: re }] }).select('_id').limit(500);
+    ids.clientes = clientes.map((c) => c._id);
+  }
+  const salida = rangoFechas(salidaDesde, salidaHasta);
+  if (salida) {
+    const viajes = await Viaje.find({ fechaSalida: salida }).select('_id');
+    ids.viajes = viajes.map((v) => v._id);
+  }
+
+  const { filtro, orden } = armarFiltroReservaciones(req.query, ids);
+  res.json(await Reservacion.find(filtro).populate(populateOpts).sort(orden).limit(300));
 };
 
 export const obtenerReservacion = async (req, res) => {

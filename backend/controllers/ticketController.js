@@ -3,6 +3,7 @@ import Cliente from '../models/Cliente.js';
 import Ticket from '../models/Ticket.js';
 import Reservacion from '../models/Reservacion.js';
 import { enviarTicketAQuejas } from '../services/quejasService.js';
+import { armarFiltroTickets, regexSeguro } from '../utils/filtros.js';
 
 const ESTADOS_TICKET = ['RECIBIDO', 'EN_ATENCION', 'ATENDIDO'];
 
@@ -101,17 +102,29 @@ export const obtenerTicket = async (req, res) => {
 
 // ---- Dashboard de Reservaciones (requiere iniciar sesion) ----
 
-// GET /api/tickets?estado=...
+// GET /api/tickets
 // Igual que la consulta de Quejas, pero cada ticket trae las reservaciones del cliente
-// para poder elegir a cual se refiere la devolucion.
+// para poder elegir a cual se refiere la devolucion. Filtros opcionales (se pueden combinar):
+//   q             numero de ticket, cliente (nombre o ID), area o texto de la situacion
+//   estado        RECIBIDO | EN_ATENCION | ATENDIDO
+//   desde, hasta  fecha en que se recibio el ticket (ISO)
+//   devolucion    si | no (con o sin reservacion de devolucion)
+//   compensacion  si | no
+//   envio         enviado | pendiente (tickets atendidos pendientes de mandar a Quejas)
+//   orden         recientes | antiguas
+// Devuelve hasta 300 tickets.
 export const listarTicketsInternos = async (req, res) => {
-  const filtro = {};
-  if (req.query.estado) filtro.estado = String(req.query.estado).toUpperCase();
+  const ids = {};
+  if (req.query.q && String(req.query.q).trim()) {
+    const clientes = await Cliente.find({ nombreCompleto: regexSeguro(req.query.q) }).select('_id').limit(500);
+    ids.clientes = clientes.map((c) => c._id);
+  }
+  const { filtro, orden } = armarFiltroTickets(req.query, ids);
 
   const tickets = await Ticket.find(filtro)
     .populate('cliente', 'nombreCompleto')
-    .sort({ createdAt: -1 })
-    .limit(200);
+    .sort(orden)
+    .limit(300);
 
   const idsClientes = tickets.map((t) => t.cliente?._id).filter(Boolean);
   const reservaciones = await Reservacion.find({

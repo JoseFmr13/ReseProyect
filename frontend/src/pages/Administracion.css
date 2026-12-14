@@ -1,4 +1,70 @@
+/* Filtros de las listas */
+.adm-filtros-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 4px 16px;
+}
+
+.adm-campo label {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.adm-campo input,
+.adm-campo select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.adm-campo-ancho {
+  grid-column: span 2;
+}
+
+@media (max-width: 640px) {
+  .adm-campo-ancho {
+    grid-column: span 1;
+  }
+}
+
+.adm-filtros-botones {
+  margin-top: 14px;
+}
+
 /* Botones de la gestion de reservaciones (lista "Reservaciones registradas") */
+
+/* Apartados: Reservaciones / Tickets de atencion al cliente */
+.adm-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+  border-bottom: 2px solid #dbe4f2;
+}
+
+.adm-tab {
+  height: 42px;
+  padding: 0 20px;
+  border: 1px solid #dbe4f2;
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  background: #eef3fb;
+  color: #0d2b52;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-bottom: -2px;
+}
+
+.adm-tab:hover {
+  background: #e0ebfa;
+}
+
+.adm-tab-activa,
+.adm-tab-activa:hover {
+  background: #0d2b52;
+  color: #ffffff;
+  border-color: #0d2b52;
+}
 
 .adm-acciones {
   display: flex;
@@ -73,6 +139,16 @@
 }
 .adm-editar:hover:not(:disabled) {
   background: #d8e8fb;
+}
+
+/* Ver ticket */
+.adm-ticket {
+  background: #eaf6ef;
+  color: #14532d;
+  border-color: #b9dcc7;
+}
+.adm-ticket:hover:not(:disabled) {
+  background: #d6eedf;
 }
 
 /* Solicitar cancelacion */

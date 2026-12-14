@@ -88,6 +88,7 @@ export function datosTicket(r) {
 
   return {
     folio: r.folio || '',
+    estadoPago: pago.estado === 'reembolsado' ? 'PAGO REEMBOLSADO' : 'PAGO CONFIRMADO',
     emitido: fechaHora(pago.fechaPago || r.updatedAt || new Date()),
     reservacion,
     transaccion,
@@ -147,7 +148,7 @@ export function ticketHtml(r) {
       <div><h1>${MARCA}</h1><p>Ticket de reservación</p><p class="claves">Área: ${AREA} &nbsp;|&nbsp; Proceso: ${PROCESO}</p></div>
       <div class="folio"><small>Folio</small><strong>${esc(d.folio)}</strong></div>
     </div>
-    <div class="estado">PAGO CONFIRMADO</div>
+    <div class="estado">${esc(d.estadoPago)}</div>
     <div class="cuerpo">
       <h2>Datos de la reservación</h2>
       <table>${filas(d.reservacion)}</table>
@@ -244,7 +245,7 @@ export function ticketPdfBlob(r) {
 
   // Estado
   rect(0, 92, ANCHO, 26, [0.89, 0.96, 0.91]);
-  texto(ANCHO / 2 - anchoTexto('PAGO CONFIRMADO', 11, true) / 2, 109, 'PAGO CONFIRMADO', 11, { negrita: true, color: [0.07, 0.45, 0.2] });
+  texto(ANCHO / 2 - anchoTexto(d.estadoPago, 11, true) / 2, 109, d.estadoPago, 11, { negrita: true, color: [0.07, 0.45, 0.2] });
   y = 144;
 
   const seccion = (titulo) => {

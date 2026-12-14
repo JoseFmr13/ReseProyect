@@ -25,8 +25,14 @@ const botonBase = {
 };
 
 // Ticket de la reservacion pagada: datos de la reservacion y de la transaccion del banco.
-// Props: reservacion (ya con el pago confirmado), onCerrar, onNueva
-export default function TicketModal({ reservacion, onCerrar, onNueva }) {
+// Props: reservacion (ya con el pago confirmado), onCerrar, onNueva (opcional: sin ella no sale el boton
+// "Nueva reservación"), titulo (opcional)
+export default function TicketModal({
+  reservacion,
+  onCerrar,
+  onNueva,
+  titulo = 'Pago confirmado: ticket de la reservación',
+}) {
   const marco = useRef(null);
 
   const imprimir = () => {
@@ -77,7 +83,7 @@ export default function TicketModal({ reservacion, onCerrar, onNueva }) {
             color: '#0d2b52',
           }}
         >
-          <strong style={{ fontSize: 16 }}>Pago confirmado: ticket de la reservación</strong>
+          <strong style={{ fontSize: 16 }}>{titulo}</strong>
           <button
             type="button"
             onClick={onCerrar}
@@ -121,13 +127,15 @@ export default function TicketModal({ reservacion, onCerrar, onNueva }) {
             background: '#f7f9fd',
           }}
         >
-          <button
-            type="button"
-            onClick={onNueva}
-            style={{ ...botonBase, background: '#ffffff', color: '#4a5b70', border: '1px solid #cbd7ea' }}
-          >
-            Nueva reservación
-          </button>
+          {onNueva && (
+            <button
+              type="button"
+              onClick={onNueva}
+              style={{ ...botonBase, background: '#ffffff', color: '#4a5b70', border: '1px solid #cbd7ea' }}
+            >
+              Nueva reservación
+            </button>
+          )}
           <button
             type="button"
             onClick={imprimir}

@@ -1,5 +1,5 @@
 // URL de la API de tours para nosotros poder consumirla
-const url = 'https://subsidiary-habitat-marvel-pet.trycloudflare.com';
+const url = 'https://geology-acc-reduce-township.trycloudflare.com';
 
 export const tours = {
 
