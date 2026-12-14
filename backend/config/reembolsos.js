@@ -11,5 +11,5 @@ export const reembolsos = {
   cvv: '105',
 
   // Cuenta a la que Banco manda el dinero del reembolso
-  ctaDest: 'CTA-100004',
+  ctaDest: 'CTA-100007',
 };

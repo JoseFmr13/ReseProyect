@@ -9,6 +9,7 @@ import { viajeSeVende, reglasViaje } from '../config/viajes.js';
 import { enSegundoPlano } from '../services/segundoPlano.js';
 import { obtenerCatalogoTours, validarToursElegidos, importeTours, sincronizarTours } from '../services/toursService.js';
 import { obtenerCatalogoCabinas, validarCabinaElegida, apartarCabinas, liberarApartados } from '../services/cabinasService.js';
+import { validarAcompanantes } from '../utils/acompanantes.js';
 import { idsCabinasOcupadas, viajesSinCabinas } from './cabinaController.js';
 import { tarifas } from '../config/tarifas.js';
 import { armarFiltroReservaciones, regexSeguro, rangoFechas } from '../utils/filtros.js';
@@ -42,6 +43,10 @@ export const crearReservacion = async (req, res) => {
   if (!Number.isInteger(numeroPasajeros) || numeroPasajeros < 1 || numeroPasajeros > tarifas.maxPasajeros) {
     return res.status(400).json({ msg: `El número de pasajeros debe ser un entero entre 1 y ${tarifas.maxPasajeros}` });
   }
+
+  // Datos de los demás pasajeros (el titular es el cliente): Check In recibe a todos
+  const resultadoAcompanantes = validarAcompanantes(req.body.acompanantes, numeroPasajeros);
+  if (resultadoAcompanantes.error) return res.status(400).json({ msg: resultadoAcompanantes.error });
 
   // Datos de la tarjeta: se usan solo para enviarlos al banco, nunca se guardan completos
   const numero = String(pago?.numeroTarjeta || '').replace(/\s/g, '');
@@ -162,6 +167,7 @@ export const crearReservacion = async (req, res) => {
       cabinas: cabinasElegidas.map((c) => ({ idCabina: c.idCabina, numeroCabina: c.numeroCabina, capacidad: c.capacidad })),
       apartadosCabinas: apartados,
       numeroPasajeros,
+      acompanantes: resultadoAcompanantes.acompanantes,
       importe,
       evento: eventoElegido ?? undefined,
       tours: toursElegidos,
@@ -289,10 +295,21 @@ export const modificarReservacion = async (req, res) => {
       return res.status(400).json({ msg: `Las cabinas de la reservación tienen lugar para ${capacidadTotal} persona(s)` });
     }
     r.numeroPasajeros = nuevoTotal;
+    // Si baja el número de pasajeros y no se mandó la lista nueva, se quitan los últimos acompañantes
+    if (req.body.acompanantes === undefined && (r.acompanantes || []).length > nuevoTotal - 1) {
+      r.acompanantes = r.acompanantes.slice(0, nuevoTotal - 1);
+    }
     // El importe es el precio por persona, más el evento y los tours si la reservación los tiene
     r.importe = cam.precioPorPersona * nuevoTotal
       + (evento ? evento.precio * evento.numPersonas : 0)
       + importeTours(r.tours || []);
+  }
+
+  // Lista de pasajeros adicionales (se valida contra el número de pasajeros que queda)
+  if (req.body.acompanantes !== undefined) {
+    const resultado = validarAcompanantes(req.body.acompanantes, r.numeroPasajeros);
+    if (resultado.error) return res.status(400).json({ msg: resultado.error });
+    r.acompanantes = resultado.acompanantes;
   }
 
   await r.save();
