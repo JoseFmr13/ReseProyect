@@ -1,12 +1,10 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { fecha, moneda, errorMsg } from '../utils/format';
 import TicketsQuejas from './TicketsQuejas';
 import TicketModal from '../components/TicketModal';
-import Acompanantes from '../components/Acompanantes';
-import { ajustarAcompanantes } from '../utils/acompanantes';
 import Paginacion, { POR_PAGINA, totalPaginas } from '../components/Paginacion';
 import { inicioDia, finDia, sinVacios, filtrosActivos, rangoInvalido } from '../utils/filtros';
 import './Administracion.css';
@@ -124,7 +122,7 @@ export default function Administracion() {
     solicitud: params.get('pendientes') === '1' ? 'pendiente' : '',
   });
   const [editando, setEditando] = useState(null);
-  const [form, setForm] = useState({ notas: '', numeroPasajeros: 1, numeroOriginal: 1, acompanantes: [], acompanantesInicial: '[]' });
+  const [form, setForm] = useState({ notas: '', numeroPasajeros: 1 });
   const [msg, setMsg] = useState('');
   const [eventos, setEventos] = useState([]);
   const [eventoEnvio, setEventoEnvio] = useState('');
@@ -238,30 +236,12 @@ export default function Administracion() {
 
   const abrirEdicion = (r) => {
     setEditando(r._id);
-    const acompanantes = ajustarAcompanantes(r.acompanantes || [], r.numeroPasajeros);
-    setForm({
-      notas: r.notas,
-      numeroPasajeros: r.numeroPasajeros,
-      numeroOriginal: r.numeroPasajeros,
-      acompanantes,
-      acompanantesInicial: JSON.stringify(acompanantes),
-    });
+    setForm({ notas: r.notas, numeroPasajeros: r.numeroPasajeros });
   };
-
-  // Al cambiar el numero de pasajeros la lista de acompanantes se ajusta (se agregan vacios o se quitan los ultimos)
-  const cambiarNumeroPasajeros = (valor) =>
-    setForm((f) => ({ ...f, numeroPasajeros: valor, acompanantes: ajustarAcompanantes(f.acompanantes, Number(valor) || 1) }));
 
   const guardar = (id) =>
     ejecutar(async () => {
-      const total = Number(form.numeroPasajeros);
-      const cuerpo = { notas: form.notas, numeroPasajeros: total };
-      // Los acompanantes se mandan solo si cambio el numero de pasajeros o se tocaron sus datos
-      // (asi una reservacion anterior, sin esos datos, se puede seguir editando solo en notas)
-      if (total !== form.numeroOriginal || JSON.stringify(form.acompanantes) !== form.acompanantesInicial) {
-        cuerpo.acompanantes = form.acompanantes;
-      }
-      await api.put(`/reservaciones/${id}`, cuerpo);
+      await api.put(`/reservaciones/${id}`, { notas: form.notas, numeroPasajeros: Number(form.numeroPasajeros) });
       setEditando(null);
     });
 
@@ -406,8 +386,7 @@ export default function Administracion() {
             </thead>
             <tbody>
               {visibles.map((r) => (
-                <Fragment key={r._id}>
-                <tr>
+                <tr key={r._id}>
                   <td>{r.folio}</td>
                   <td>{r.cliente?.nombreCompleto}</td>
                   <td>{r.viaje?.destino}<br /><small>{r.viaje && fecha(r.viaje.fechaSalida)} · {r.tipoCamarote}</small>
@@ -417,11 +396,8 @@ export default function Administracion() {
                   </td>
                   <td>
                     {editando === r._id
-                      ? <input type="number" min="1" value={form.numeroPasajeros} onChange={(e) => cambiarNumeroPasajeros(e.target.value)} />
+                      ? <input type="number" min="1" value={form.numeroPasajeros} onChange={(e) => setForm({ ...form, numeroPasajeros: e.target.value })} />
                       : r.numeroPasajeros}
-                    {editando !== r._id && r.numeroPasajeros > 1 && (r.acompanantes || []).length < r.numeroPasajeros - 1 && (
-                      <><br /><small>Faltan datos de {r.numeroPasajeros - 1 - (r.acompanantes || []).length} pasajero(s)</small></>
-                    )}
                   </td>
                   <td>{moneda(r.importe)}<br /><small>pago: {r.pago?.estado}</small>
                     {r.pago?.reembolso?.noTr && <><br /><small>reembolso: {r.pago.reembolso.noTr}</small></>}
@@ -468,19 +444,6 @@ export default function Administracion() {
                     )}
                   </td>
                 </tr>
-                {editando === r._id && form.acompanantes.length > 0 && (
-                  <tr>
-                    <td colSpan={8}>
-                      <strong>Datos de los demás pasajeros</strong>
-                      <Acompanantes
-                        valor={form.acompanantes}
-                        onCambiar={(lista) => setForm((f) => ({ ...f, acompanantes: lista }))}
-                        obligatorio={false}
-                      />
-                    </td>
-                  </tr>
-                )}
-                </Fragment>
               ))}
             </tbody>
           </table>

@@ -5,8 +5,6 @@ import { fecha, moneda, errorMsg } from '../utils/format';
 import Administracion from './Administracion';
 import Calendario from '../components/Calendario';
 import TicketModal from '../components/TicketModal';
-import Acompanantes from '../components/Acompanantes';
-import { ajustarAcompanantes } from '../utils/acompanantes';
 import './ReservacionesUnificadas.css';
 
 const INTERVALO_MS = 2500;
@@ -90,8 +88,6 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
   const [viaje, setViaje] = useState(null);
   const [tipo, setTipo] = useState('');
   const [pasajeros, setPasajeros] = useState(1);
-  // Datos de los pasajeros que viajan ademas del titular (uno menos que el numero de pasajeros)
-  const [acompanantes, setAcompanantes] = useState([]);
   const [dia, setDia] = useState(''); // dia elegido en el calendario (AAAA-MM-DD); vacio = todas las fechas
 
   // Cabinas, eventos y tours
@@ -271,7 +267,6 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
   const cambiarPasajeros = (valor) => {
     const num = Number(valor) || 1;
     setPasajeros(num);
-    setAcompanantes((prev) => ajustarAcompanantes(prev, num));
     setCabinasSel((prev) => prev.slice(0, Math.max(1, num))); // no mas cabinas que pasajeros
     if (Number(personasEvento) > num) setPersonasEvento(num);
     if (Number(personasTourNuevo) > num) setPersonasTourNuevo(num);
@@ -299,7 +294,6 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
     setClienteDirectorio(null);
     setTipo('');
     setPasajeros(1);
-    setAcompanantes([]);
     setCabinasSel(['']);
     setEventoId('');
     setPersonasEvento(1);
@@ -382,7 +376,6 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
         tipoCamarote: tipo,
         idsCabinas: cabinasElegidas.map((c) => c.idCabina),
         numeroPasajeros: Number(pasajeros),
-        acompanantes,
         pago: payloadPago,
         evento: evento
           ? {
@@ -735,20 +728,6 @@ export default function ReservacionesUnificadas({ vistaInicial = 'nueva' }) {
                 )}
               </div>
             </section>
-
-            {/* Pasajeros: el titular es el cliente; aqui van los demas */}
-            {Number(pasajeros) > 1 && (
-              <section className="ru-bloque">
-                <div className="ru-bloque-header">Datos de los demás pasajeros</div>
-                <div className="ru-bloque-body">
-                  <p className="acomp-nota">
-                    El titular es el cliente registrado arriba. Captura a los otros {Number(pasajeros) - 1} pasajero(s):
-                    estos datos se envían a Check In.
-                  </p>
-                  <Acompanantes valor={acompanantes} onCambiar={setAcompanantes} />
-                </div>
-              </section>
-            )}
 
             {/* 4. Eventos y Tours (opcional) - Bloque separado */}
             <section className="ru-bloque">

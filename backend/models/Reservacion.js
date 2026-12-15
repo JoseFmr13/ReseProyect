@@ -23,16 +23,6 @@ const reservacionSchema = new mongoose.Schema({
     numeroCabina: String,
     capacidad: Number,
   }],
-  // Pasajeros que viajan ademas del titular (el titular es el cliente de la reservacion).
-  // Check In recibe a todos: el titular mas estos.
-  acompanantes: [{
-    _id: false,
-    nombreCompleto: String,
-    fechaNacimiento: String, // AAAA-MM-DD
-    nacionalidad: String,
-    telefono: String,
-    correo: String,
-  }],
   // Evento que el cliente agrego a la reservacion (opcional); el catalogo lo publica Eventos
   evento: {
     idEvento: String,
