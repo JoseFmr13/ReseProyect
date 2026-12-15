@@ -309,7 +309,7 @@ export default function Administracion() {
               <div className="adm-campo">
                 <label>Solicitud de cancelación o reembolso</label>
                 <select value={filtros.solicitud} onChange={(e) => cambiar('solicitud', e.target.value)}>
-                  <option value="">Todas</option>
+                  <option value="" selected>Todas</option>
                   {SOLICITUDES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                 </select>
               </div>
