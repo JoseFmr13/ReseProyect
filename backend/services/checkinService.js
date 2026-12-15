@@ -35,7 +35,7 @@ export const enviarReservacionACheckin = async (reservacionId) => {
         cabina: cabinaParaCheckin(r), // una cabina: "106"; varias: ["106", "102", "101"]
         fecha_embarque: dia(salida),
         fecha_desembarque: dia(regreso),
-        // Todos los pasajeros: primero el titular (el cliente) y despues los acompanantes
+        // Pasajero: el titular (el cliente)
         pasajeros: [
           {
             nombre: c.nombreCompleto,
@@ -44,13 +44,6 @@ export const enviarReservacionACheckin = async (reservacionId) => {
             correo: c.email || null,
             nacionalidad: c.nacionalidad || 'Mexicana',
           },
-          ...(r.acompanantes || []).map((a) => ({
-            nombre: a.nombreCompleto,
-            fecha_nacimiento: a.fechaNacimiento || '1990-01-01',
-            telefono: a.telefono || null,
-            correo: a.correo || null,
-            nacionalidad: a.nacionalidad || 'Mexicana',
-          })),
         ],
         origen_reservaciones: { cliente: c, viaje: r.viaje, reservacion: r },
       }),
