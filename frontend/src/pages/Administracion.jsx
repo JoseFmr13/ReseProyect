@@ -117,10 +117,8 @@ export default function Administracion() {
   const [pagina, setPagina] = useState(1);
 
   const [lista, setLista] = useState([]);
-  const [filtros, setFiltros] = useState({
-    ...FILTROS_INICIALES,
-    solicitud: params.get('pendientes') === '1' ? 'pendiente' : '',
-  });
+  // La lista siempre arranca sin filtros (aunque se entre por "Cancelaciones y reembolsos")
+  const [filtros, setFiltros] = useState(FILTROS_INICIALES);
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState({ notas: '', numeroPasajeros: 1 });
   const [msg, setMsg] = useState('');
@@ -309,7 +307,7 @@ export default function Administracion() {
               <div className="adm-campo">
                 <label>Solicitud de cancelación o reembolso</label>
                 <select value={filtros.solicitud} onChange={(e) => cambiar('solicitud', e.target.value)}>
-                  <option value="" selected>Todas</option>
+                  <option value="">Todas</option>
                   {SOLICITUDES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                 </select>
               </div>
